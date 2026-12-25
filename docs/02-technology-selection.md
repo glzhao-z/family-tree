@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本 | v0.3（M0 + 顶部栏/大门首页迭代） |
+| 版本 | v0.4（M0 + 全屏大门 + 多族系） |
 | 日期 | 2026-12-25 |
-| 状态 | M0 已按本方案实现并通过验证；顶部栏导航与大门首页迭代已完成；Node 22.14.0 LTS 已验证 |
+| 状态 | M0 已按本方案实现并通过验证；全屏大门、顶部栏导航与多族系迭代已完成；Node 22.14.0 LTS 已验证 |
 | 需求文档 | [01-requirements-analysis.md](./01-requirements-analysis.md) |
 | 实施记录 | [03-development-guide.md](./03-development-guide.md) |
 
@@ -188,6 +188,37 @@ interface ChildLink {
 }
 ```
 
+**族谱库与族系**
+
+```ts
+interface FamilyBookMeta {
+  id: string
+  name: string
+  description?: string
+  founderId: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+interface FamilyBookDocument {
+  schemaVersion: 1
+  meta: FamilyBookMeta
+  persons: Person[]
+  unions: Union[]
+  childLinks: ChildLink[]
+}
+
+// 最外层数据文件：一个本地族谱库存放全部族系与当前选中族系
+interface FamilyLibraryDocument {
+  schemaVersion: 2
+  activeBookId: string
+  books: FamilyBookDocument[]
+}
+```
+
+- 一个“族系”（如陈氏宗谱、赵氏宗谱）对应一份 `FamilyBookDocument`；族系之间的人物、关系、世次完全隔离。
+- `FamilyLibraryDocument` 是 `family-tree.json` 的顶层格式；`schemaVersion: 2` 表示族谱库，单本族谱的 `schemaVersion` 仍为 `1`。M0 的单族谱文件（`schemaVersion: 1`）在首次加载时先备份再迁移为单本族谱库。
+
 **关键不变量**
 
 - 所有 `id` 唯一；所有引用都指向存在的人物/家庭单元。
@@ -216,11 +247,13 @@ interface ChildLink {
 
 **首版方案**
 
-- 单一活动族谱一份 JSON 文档，保存在 `app.getPath('userData')/data/family-tree.json`。
+- 本地族谱库存放全部族系，保存在 `app.getPath('userData')/data/family-tree.json`；顶层结构为 `{ schemaVersion: 2, activeBookId, books: FamilyBookDocument[] }`。
+- 每个族系仍是一个完整 `FamilyBookDocument`（`schemaVersion: 1`），包含 `meta`、`persons`、`unions`、`childLinks`。
 - 主进程把 `userData` 固定为 `%APPDATA%/Zongpu`（Windows），保证开发模式与安装包读写同一份数据；测试时用 `FAMILY_TREE_USER_DATA` 覆盖。
-- 同目录 `backups/` 保存最近 5 份成功保存的备份。
-- 顶层结构包含 `schemaVersion`、`meta`、`persons`、`unions`、`childLinks`。
-- 所有写操作由 `FamilyStore` 串行化，避免并发 IPC 写坏文件。
+- 同目录 `backups/` 保存最近 5 份成功保存的备份；备份对象是整个族谱库（包含全部族系）。
+- 所有写操作由 `FamilyStore` 串行化，避免并发 IPC 写坏文件。切换当前族系、新增族系、修改人物都走同一条写入队列。
+- 族系名称必须唯一；`activeBookId` 必须指向存在的族系；整库与每个族系都在加载时校验。
+- 旧版单族谱（`schemaVersion: 1` 的 `FamilyBookDocument`）首次加载时自动迁移为单本族谱库，并先为原文件生成备份。
 
 **一次保存的流程**
 
@@ -259,9 +292,11 @@ type IpcResult<T> =
 
 | 通道 | 作用 | 返回 |
 | --- | --- | --- |
-| `family:get-snapshot` | 读取当前族谱完整快照 | `FamilyBookDocument` |
-| `family:upsert-person` | 新增或更新人物，并按表单意图协调父母/配偶关系 | `{ document, personId }` |
-| `family:remove-person` | 移出人物并清理其关系 | `{ document }` |
+| `family:get-library` | 读取族谱库：当前族系文档、全部族系摘要与当前选中 id | `{ activeBookId, books, document }` |
+| `family:switch-book` | 切换当前族系并持久化 | `{ activeBookId, books, document }` |
+| `family:create-book` | 新建族系（可选创建始祖）并自动切换 | `{ activeBookId, books, document }` |
+| `family:upsert-person` | 在**当前族系**中新增或更新人物，并协调父母/配偶关系 | `{ document, personId }` |
+| `family:remove-person` | 在当前族系中移出人物并清理其关系 | `{ document }` |
 | `family:get-data-info` | 获取数据目录、主文件与备份目录 | `{ directory, filePath, backupDirectory }` |
 | `family:open-data-folder` | 在文件管理器中打开数据目录 | `null` |
 
@@ -280,17 +315,18 @@ type IpcResult<T> =
 
 ### 3.6 UI 与状态
 
-- **样式**：CSS 变量定义颜色、圆角、阴影、间距；按 tokens / base / layout / topbar / gate / tree / members / modal 分文件维护。样式文件名在实现时保持这组边界。
+- **样式**：CSS 变量定义颜色、圆角、阴影、间距；按 tokens / base / layout / topbar / gate / family / tree / members / modal 分文件维护。样式文件名在实现时保持这组边界。
 - **组件库**：不用 Ant Design/MUI。当前界面数量少、视觉要求具体，整套组件库的默认样式和体积不划算；用原生按钮、表单控件和原生 `<dialog>` 实现语义与可访问性。
 - **图标**：lucide-react。
 - **表单**：受控组件；错误在字段级与表单级同时可见。IPC 层的领域校验是最终防线。
 - **状态**：
-  - 领域数据（族谱快照）提升到 `App`，向下传读数据与回调。
-  - 选中人物、当前页面、是否位于首页（大门）、顶部栏搜索词与弹窗状态在 `App` 集中管理。
+  - 当前族系文档（`FamilyBookDocument`）、族系摘要列表（`books`）、选中人物、当前页面、是否位于首页（大门）、顶部栏搜索词与弹窗状态在 `App` 集中管理。
   - 成员名录的世代/性别筛选留在页面组件内；两页共用的顶部栏搜索词需要提升到 `App`。
+  - 切换或新增族系后，`App` 重新挂载当前页面（以族系 id 作为 key），清空焦点请求与搜索词；当前视图保留。
   - 后续出现撤销/重做、跨页编辑会话或复杂树交互时再评估 Zustand；M0 不引入全局状态库。
-- **顶部栏与大门首页**：移除左侧栏，导航、搜索、添加成员、数据目录与保存状态统一进入单一顶部栏；顶部栏高度与 Windows `titleBarOverlay` 对齐，并预留窗口控制按钮区域。大门首页由 CSS + 内联 SVG 构成（无外部图片资源），用 CSS 容器查询单位随窗口缩放；匾额读取当前 `meta.name`，首页与工作区通过 `App` 状态切换，工作区操作仅在非首页状态显示。大门动画遵循 `prefers-reduced-motion`。
-- **窗口**：Windows 使用自定义标题栏 + 系统绘制窗口控制按钮（`titleBarStyle: 'hidden'` + `titleBarOverlay`），顶部栏高 58px 并与之对齐；macOS 保留 `hiddenInset` 安全区。首选项 1480×930，启动时按主屏可用工作区自动收敛（四周留 24px），最小 1120×680，避免在小屏/高缩放下窗口超出屏幕。
+- **全屏大门与族系入口**：首页由 `GateCover` 占满整个窗口，不渲染工作区顶部栏；顶部左上角为品牌、右上角为“族系设置”。匾额本身是可点击的族系切换按钮，弹出族系列表；首页点击门扇/按钮/Enter 进入工作区，工作区顶部栏的品牌、`首页` 标签与族系按钮共同提供返回与切换。大门由 CSS + 内联 SVG 构成（无外部图片资源），使用容器查询单位随窗口缩放；门联保留原引言。大门动画遵循 `prefers-reduced-motion`。
+- **工作区顶部栏与族系设置**：移除左侧栏；58px 顶部栏含品牌（返回首页）、族系下拉、导航、搜索、添加成员、数据目录、族系设置与保存状态，并与 Windows `titleBarOverlay` 对齐、预留窗口控制按钮区域。`FamilySettingsModal` 列出全部族系（成员数、当前标识、切换按钮）并提供添加表单；当前族系与全部族系的摘要来自主进程族谱库快照。
+- **窗口**：Windows 使用自定义标题栏 + 系统绘制窗口控制按钮（`titleBarStyle: 'hidden'` + `titleBarOverlay`），工作区顶部栏与大门顶部控制区高 58px 并与之对齐；macOS 保留 `hiddenInset` 安全区。首选项 1480×930，启动时按主屏可用工作区自动收敛（四周留 24px），最小 1120×680，避免在小屏/高缩放下窗口超出屏幕。
 - **字体**：M0 使用系统字体栈（宋体/思源宋体用于标题，系统中文无衬线用于正文）；导出打印前再评估随包携带开源字体子集，避免中文字体缺失。
 - **设计方向**：暖纸色底、墨绿主色、朱砂强调色；避免通用后台模板感。具体视觉由实现时统一在 tokens 中落地。
 
@@ -300,10 +336,10 @@ type IpcResult<T> =
   - 关系命令：新增/更新/删除、配偶解除、亲子链接一致性、祖先环检测、引用完整性。
   - 世次推导：普通家庭、多配偶、收养/继亲、缺失父母、人工校正、异常路径。
   - 布局：无重叠、父母居中、配偶相邻、坐标稳定性。
-  - 存储：首次生成、原子写入、备份轮转、损坏文件处理、schema 迁移。
+  - 存储：首次生成、原子写入、备份轮转、损坏文件处理、旧版单族谱迁移、新建/切换族系、重复名称拒绝、族谱库持久化。
 - **E2E / 冒烟（Playwright Electron）**：
   - 使用隔离的 `userData` 目录启动真实 Electron 进程。
-  - 验证大门首页加载、键盘/门扇进入、顶部栏搜索与导航、添加成员、编辑、删除确认、重启后持久化、随时返回首页、数据损坏错误页；打开数据文件夹可按平台跳过系统文件管理器。
+  - 验证全屏大门、键盘/门扇进入、顶部栏搜索与导航、族系设置创建、匾额与顶部栏切换族系、重启后族系与当前族系持久化、添加成员、编辑、删除确认、数据损坏错误页；打开数据文件夹可按平台跳过系统文件管理器。
   - 截图作为每次界面改动的视觉回归辅助。
 - **静态检查**：`tsc --noEmit`、ESLint、Prettier。
 - **CI**：后续接入；M0 先在本地提供一条 `npm run smoke` 命令完成构建 + 启动 + 基础断言。
@@ -332,12 +368,12 @@ family-tree/
 │  │  ├─ ipc.ts                # IPC handlers、结果信封、来源校验
 │  │  ├─ security.ts           # CSP、导航拦截、权限策略
 │  │  └─ store/
-│  │     ├─ familyStore.ts     # 内存文档 + 串行写入 + 备份
+│  │     ├─ familyStore.ts     # 内存族谱库 + 串行写入 + 备份 + 旧格式迁移
 │  │     └─ atomicFile.ts      # 原子写入工具
 │  ├─ preload/
 │  │  └─ index.ts              # contextBridge 白名单 API
 │  ├─ shared/
-│  │  ├─ types.ts              # Person / Union / ChildLink / FamilyBookDocument 等
+│  │  ├─ types.ts              # Person / Union / ChildLink / FamilyBookDocument / FamilyLibraryDocument 等
 │  │  ├─ ipc.ts                # 通道名、请求/返回类型、FamilyApi
 │  │  ├─ domain/
 │  │  │  ├─ relations.ts       # 父母、配偶、子女的关系协调
@@ -404,14 +440,14 @@ family-tree/
 3. 编写 `shared` 领域类型、校验、关系与世次规则，以及对应单元测试。
 4. 实现主进程 `FamilyStore`：加载、示例谱、原子写入、备份、损坏处理；接入带安全设置的 BrowserWindow 与 IPC。
 5. 实现 preload 的 `familyApi` 与渲染进程类型声明。
-6. 实现 UI 外壳（顶部栏与大门首页）、世系图布局、成员名录、人物详情、增删改表单与搜索聚焦。
+6. 实现 UI 外壳（全屏大门、顶部栏、族系切换与族系设置）、族谱库多族系读写、世系图布局、成员名录、人物详情、增删改表单与搜索聚焦。
 7. 完成构建、单元测试与 Playwright 冒烟；实际启动应用，确认窗口可见、示例谱可操作、重启后数据保留。
 8. 补充 README、开发说明与运行截图。
 
 **M0 验收清单**
 
 - `npm run dev` 能打开 Electron 窗口，先显示写有示例谱名的大门首页，推门后显示世系图。
-- 顶部栏导航、搜索聚焦、随时返回首页、选择人物、查看详情、从亲属卡片跳转均可用。
+- 全屏大门、顶部栏导航、族系切换/创建、搜索聚焦、随时返回首页、选择人物、查看详情、从亲属卡片跳转均可用。
 - 新增人物并关联父母/配偶成功；世次和关系双向正确；编辑与删除生效。
 - 关闭并重新启动后，刚才的修改仍在。
 - 数据损坏场景不会静默覆盖，界面有明确错误提示。
@@ -440,7 +476,8 @@ family-tree/
 | TD-3 | 存储 | JSON 文档 + 原子写入/备份 | 已实现；SQLite 留到明确触发条件 |
 | TD-4 | 首轮范围 | M0 工程骨架 | 已按需求文档 3.1 节完成并验收 |
 | TD-5 | 测试 | Vitest + Playwright Electron 冒烟 | 已接入；覆盖领域、存储、布局、真实启动与持久化 |
-| TD-6 | 多族谱 | M0 单族谱，数据层预留扩展 | 保持单族谱；多族谱进入后续路线图 |
+| TD-6 | 多族谱 | 本轮已实现多族系创建/切换；数据层采用族谱库 | 全部族系同库存储；重命名、删除、归档/合并仍待后续 |
+| TD-7 | 多族系文件格式 | `family-tree.json` 顶层升级为 `schemaVersion: 2` 族谱库 | 旧 `schemaVersion: 1` 单族谱自动迁移并备份；备份以整库为单位 |
 
 > 版本号基于 2026-12-25 的 npm 查询结果；已由 `package-lock.json` 锁定。升级依赖需单独评审。
 
@@ -449,13 +486,15 @@ family-tree/
 - Electron 45 + React 19 + TypeScript 5.9 工程可安装、可开发启动、可构建，并带 electron-builder 配置与应用图标。
 - 共享领域层：人物、Union、ChildLink 模型，关系协调、世次推导、全量文档校验、示例谱（14 人 / 5 段婚姻 / 8 条亲子链接）。
 - 主进程：原子 JSON 写入、最近 5 份备份、损坏文件保留与阻塞错误页、串行写入队列、类型化 IPC 与安全基线。
-- 界面：单一顶部栏（首页/世系图/成员名录、搜索、添加成员、数据目录、保存状态）、大门首页（匾额、门环、门联、推门动效，可随时返回）、世系图（自动布局、婚姻边/亲子边、选中高亮、适应画布、搜索聚焦）、人物档案面板、成员名录、页头家族概览、新增/编辑表单、移出确认。左侧栏已移除。
-- 质量：33 个单元测试通过；Playwright Electron 冒烟覆盖大门首页、门扇/键盘进入、顶部栏搜索与导航、新增、重启持久化、编辑、删除、随时返回首页、成员页定位人物与损坏数据错误页。
+- 界面：全屏大门首页（占满窗口、匾额族系切换、门环门联、推门动效、右上“族系设置”）、工作区单一顶部栏（族系切换、首页/世系图/成员名录、搜索、添加成员、数据目录、族系设置、保存状态）、族系设置弹窗（族系列表/切换/添加）、世系图、人物档案面板、成员名录、页头家族概览、新增/编辑表单、移出确认。左侧栏已移除。
+- 多族系：族谱库 `schemaVersion: 2` 保存全部族系与当前选中族系；首次加载旧单族谱时自动迁移并备份；支持创建族系（可选始祖与简介）、切换当前族系、名称唯一校验。
+- 质量：38 个单元测试通过；Playwright Electron 冒烟覆盖全屏大门、门扇/键盘进入、顶部栏搜索与导航、族系创建与匾额/顶部切换、族系与成员重启持久化、成员新增/编辑/删除、成员页定位人物与损坏数据错误页。
 - 与评审稿相比的新增实现细节：
   - `ChildLink.parentRoles` 记录表单选择的父亲/母亲称谓；
   - 因 Electron 45 不再内置 postinstall，根 `package.json` 增加 `"postinstall": "install-electron"`；
   - 因受控节点不回写 `measured`，世系图以 `nodeLookup` 的内部尺寸/句柄测量完成度作为 fitView 就绪条件；
   - `userData` 固定在 `%APPDATA%/Zongpu`，开发与安装包共用数据目录；
-  - 大门首页使用 CSS + 内联 SVG 与容器查询单位实现，不引入外部插画或字体资源；顶部栏高度调整为 58px 并与 Windows `titleBarOverlay` 高度同步。
+  - 大门首页使用 CSS + 内联 SVG 与容器查询单位实现，不引入外部插画或字体资源；工作区顶部栏与大门顶部控制区高度调整为 58px，并与 Windows `titleBarOverlay` 高度同步；
+  - 全部族系暂存在同一个 `family-tree.json` 族谱库文件中，由主进程 `FamilyStore` 统一串行写入与整库备份；尚未拆分独立族系文件或提供族系删除/重命名界面。
 - M0 打包情况：`npm run package` 已成功生成未签名的 Windows 目录版 `release/win-unpacked/宗谱.exe`；NSIS 安装包（`npm run dist`）、应用签名与自动更新尚未在 M0 验证，列入 M1。
-- 运行截图：[大门首页](./screenshots/home.png)、[推门过渡](./screenshots/gate-opening.png)、[世系图](./screenshots/tree.png)、[成员名录](./screenshots/members.png)、[成员表单](./screenshots/member-form.png)。
+- 运行截图：[大门首页](./screenshots/home.png)、[切换族系](./screenshots/family-menu.png)、[族系设置](./screenshots/family-settings.png)、[推门过渡](./screenshots/gate-opening.png)、[世系图](./screenshots/tree.png)、[成员名录](./screenshots/members.png)、[成员表单](./screenshots/member-form.png)。
