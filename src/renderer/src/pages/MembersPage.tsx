@@ -156,7 +156,11 @@ export function MembersPage({
           <div className="members-toolbar__spacer" />
 
           {hasActiveFilters && (
-            <button type="button" className="text-button members-toolbar__clear" onClick={clearFilters}>
+            <button
+              type="button"
+              className="text-button members-toolbar__clear"
+              onClick={clearFilters}
+            >
               <X size={13} strokeWidth={2} />
               清除筛选
             </button>

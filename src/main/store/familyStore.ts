@@ -4,11 +4,7 @@ import { join } from 'node:path'
 import { removePerson, upsertPerson } from '@shared/commands'
 import { createDemoDocument } from '@shared/demo'
 import { AppError } from '@shared/errors'
-import type {
-  DataInfo,
-  RemovePersonResult,
-  UpsertPersonResult,
-} from '@shared/ipc'
+import type { DataInfo, RemovePersonResult, UpsertPersonResult } from '@shared/ipc'
 import type { FamilyBookDocument, PersonEditorInput } from '@shared/types'
 import { validateDocument } from '@shared/validation'
 import { writeFileAtomic } from './atomicFile'

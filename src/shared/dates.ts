@@ -66,7 +66,8 @@ export function parseDateInput(input: string | null | undefined): PartialDate | 
     }
   }
 
-  const precision: DatePrecision = day !== undefined ? 'day' : month !== undefined ? 'month' : 'year'
+  const precision: DatePrecision =
+    day !== undefined ? 'day' : month !== undefined ? 'month' : 'year'
   const date: PartialDate = { precision, year, calendar: 'gregorian' }
   if (month !== undefined) date.month = month
   if (day !== undefined) date.day = day
@@ -75,7 +76,10 @@ export function parseDateInput(input: string | null | undefined): PartialDate | 
 
 export function validatePartialDateValue(value: unknown): string | null {
   if (!isRecord(value)) return '日期字段必须是对象。'
-  if (typeof value.precision !== 'string' || !PRECISIONS.includes(value.precision as DatePrecision)) {
+  if (
+    typeof value.precision !== 'string' ||
+    !PRECISIONS.includes(value.precision as DatePrecision)
+  ) {
     return '日期的精度类型无效。'
   }
   const precision = value.precision as DatePrecision

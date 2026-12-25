@@ -60,7 +60,12 @@ export function FatalScreen({ message, onRetry, onOpenFolder }: FatalScreenProps
           </div>
         )}
         <div className="fatal-card__actions">
-          <button type="button" className="btn btn--primary" onClick={() => void handleOpenFolder()} disabled={opening}>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => void handleOpenFolder()}
+            disabled={opening}
+          >
             <FolderOpen size={17} strokeWidth={1.8} />
             {opening ? '正在打开…' : '打开数据文件夹'}
           </button>

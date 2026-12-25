@@ -19,8 +19,7 @@ export function Sidebar({
   onNavigate,
   onOpenDataFolder,
 }: SidebarProps) {
-  const generationCount =
-    generations.size > 0 ? Math.max(...Array.from(generations.values())) : 0
+  const generationCount = generations.size > 0 ? Math.max(...Array.from(generations.values())) : 0
   const memberCount = document.persons.length
   const familyCount = document.unions.length
 

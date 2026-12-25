@@ -1,13 +1,7 @@
 import type { Edge, Node } from '@xyflow/react'
 import { getGenerationLabel, type GenerationMap } from '@shared/generations'
 import { comparePersonsByBirth } from '@shared/relations'
-import type {
-  ChildLink,
-  FamilyBookDocument,
-  Person,
-  Union,
-  UnionKind,
-} from '@shared/types'
+import type { ChildLink, FamilyBookDocument, Person, Union, UnionKind } from '@shared/types'
 import { formatLifeSpan } from './format'
 
 export const PERSON_NODE_WIDTH = 196
@@ -91,8 +85,7 @@ function createGroupIndex(doc: FamilyBookDocument): {
   }
 
   const validUnions = doc.unions.filter(
-    (union) =>
-      union.partnerIds.length > 0 && union.partnerIds.every((id) => personById.has(id)),
+    (union) => union.partnerIds.length > 0 && union.partnerIds.every((id) => personById.has(id)),
   )
 
   for (const union of validUnions) {
@@ -350,7 +343,8 @@ export function buildFlowGraph(
       targetHandle: 'top',
       type: 'descent',
       data: {
-        active: selectedId === link.childId || (selectedId !== null && parentIds.includes(selectedId)),
+        active:
+          selectedId === link.childId || (selectedId !== null && parentIds.includes(selectedId)),
       },
       selectable: false,
       focusable: false,

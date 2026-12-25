@@ -7,15 +7,7 @@ import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
   {
-    ignores: [
-      'node_modules',
-      'out',
-      'release',
-      'dist',
-      'coverage',
-      'artifacts',
-      'test-results',
-    ],
+    ignores: ['node_modules', 'out', 'release', 'dist', 'coverage', 'artifacts', 'test-results'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

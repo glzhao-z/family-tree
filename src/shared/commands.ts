@@ -416,8 +416,7 @@ function cleanupUnusedUnions(doc: FamilyBookDocument): void {
   doc.unions = doc.unions.filter((union) => {
     if (referenced.has(union.id)) return true
     return (
-      (union.kind === 'marriage' || union.kind === 'partnership') &&
-      union.partnerIds.length === 2
+      (union.kind === 'marriage' || union.kind === 'partnership') && union.partnerIds.length === 2
     )
   })
 }

@@ -1,11 +1,5 @@
 import { validatePartialDateValue } from './dates'
-import type {
-  FamilyBookDocument,
-  ParentRole,
-  PartialDate,
-  Person,
-  Union,
-} from './types'
+import type { FamilyBookDocument, ParentRole, PartialDate, Person, Union } from './types'
 
 const GENDERS = ['male', 'female', 'unknown'] as const
 const LIFE_STATUSES = ['living', 'deceased', 'unknown'] as const
@@ -137,10 +131,7 @@ function validateChildLinkShape(value: unknown, index: number, errors: string[])
       }
     }
   }
-  if (
-    value.birthOrder !== undefined &&
-    (!isInteger(value.birthOrder) || value.birthOrder < 0)
-  ) {
+  if (value.birthOrder !== undefined && (!isInteger(value.birthOrder) || value.birthOrder < 0)) {
     errors.push(`${prefix}的排行必须是非负整数。`)
   }
   checkOptionalString(value.note, `${prefix}的备注`, errors)
@@ -210,7 +201,10 @@ export function validateDocument(raw: unknown): string[] {
         errors.push(`家庭单元 ${union.id} 的伴侣 ${partnerId} 不存在。`)
       }
     }
-    if ((union.kind === 'marriage' || union.kind === 'partnership') && union.partnerIds.length !== 2) {
+    if (
+      (union.kind === 'marriage' || union.kind === 'partnership') &&
+      union.partnerIds.length !== 2
+    ) {
       errors.push(`婚姻/伴侣关系必须且只能有两位伴侣（${union.id}）。`)
     }
     if (union.partnerIds.length === 2) {

@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { deriveGenerations } from '@shared/generations'
-import {
-  findPerson,
-  getChildrenEntries,
-  getParentEntries,
-  getSpouseIds,
-} from '@shared/relations'
+import { findPerson, getChildrenEntries, getParentEntries, getSpouseIds } from '@shared/relations'
 import type { FamilyBookDocument, PersonEditorInput } from '@shared/types'
 import { ConfirmDialog } from '@renderer/components/ConfirmDialog'
 import { MemberFormModal } from '@renderer/components/MemberFormModal'
@@ -39,17 +34,14 @@ export function App() {
   const toastSequence = useRef(0)
   const focusSequence = useRef(0)
 
-  const pushToast = useCallback(
-    (message: string, tone: ToastMessage['tone'] = 'success') => {
-      toastSequence.current += 1
-      const id = toastSequence.current
-      setToasts((current) => [...current.slice(-2), { id, tone, message }])
-      window.setTimeout(() => {
-        setToasts((current) => current.filter((toast) => toast.id !== id))
-      }, 3200)
-    },
-    [],
-  )
+  const pushToast = useCallback((message: string, tone: ToastMessage['tone'] = 'success') => {
+    toastSequence.current += 1
+    const id = toastSequence.current
+    setToasts((current) => [...current.slice(-2), { id, tone, message }])
+    window.setTimeout(() => {
+      setToasts((current) => current.filter((toast) => toast.id !== id))
+    }, 3200)
+  }, [])
 
   const applyLoadedSnapshot = useCallback((snapshot: FamilyBookDocument) => {
     setTree(snapshot)
@@ -203,8 +195,7 @@ export function App() {
 
   const formPerson =
     formState?.mode === 'edit' && tree ? findPerson(tree, formState.personId) : undefined
-  const showFormModal =
-    formState !== null && (formState.mode === 'create' || Boolean(formPerson))
+  const showFormModal = formState !== null && (formState.mode === 'create' || Boolean(formPerson))
   const deleteTarget = deleteTargetId ? findPerson(tree, deleteTargetId) : undefined
 
   let deleteDescription = ''

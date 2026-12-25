@@ -81,10 +81,7 @@ function emptyDoc(): FamilyBookDocument {
   }
 }
 
-function profile(
-  name: string,
-  overrides: Partial<PersonProfileInput> = {},
-): PersonProfileInput {
+function profile(name: string, overrides: Partial<PersonProfileInput> = {}): PersonProfileInput {
   return {
     name,
     gender: 'unknown' as Gender,
@@ -245,8 +242,8 @@ describe('关系命令', () => {
     const beforeUnions = doc.unions.length
 
     doc = updateExisting(doc, 'p-wanqing', { spouseIds: [] })
-    const unionAfterRemove = doc.unions.find((union) =>
-      union.partnerIds.includes('p-wanqing') && union.partnerIds.includes('p-huaiyuan'),
+    const unionAfterRemove = doc.unions.find(
+      (union) => union.partnerIds.includes('p-wanqing') && union.partnerIds.includes('p-huaiyuan'),
     )
     expect(unionAfterRemove?.kind).toBe('coparent')
     expect(getSpouseIds(doc, 'p-wanqing')).toEqual([])
@@ -316,8 +313,8 @@ describe('关系命令', () => {
       { now: NOW },
     ).document
     const child = findByName(doc, '丙')
-    const coparentUnion = doc.unions.find((union) =>
-      union.partnerIds.includes(a.id) && union.partnerIds.includes(b.id),
+    const coparentUnion = doc.unions.find(
+      (union) => union.partnerIds.includes(a.id) && union.partnerIds.includes(b.id),
     )
     expect(coparentUnion?.kind).toBe('coparent')
     expect(getSpouseIds(doc, a.id)).toEqual([])
@@ -373,9 +370,9 @@ describe('关系命令', () => {
   it('阻止把自己设为父母、父母重合或形成祖先环', () => {
     const doc = createDemoDocument(NOW)
 
-    expect(() => updateExisting(doc, 'p-shouren', { parentIds: { fatherId: 'p-shouren' } })).toThrow(
-      /不能成为自己的父母/,
-    )
+    expect(() =>
+      updateExisting(doc, 'p-shouren', { parentIds: { fatherId: 'p-shouren' } }),
+    ).toThrow(/不能成为自己的父母/)
     expect(() =>
       updateExisting(doc, 'p-shouren', {
         parentIds: { fatherId: 'p-zhixing', motherId: 'p-zhixing' },

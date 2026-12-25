@@ -123,8 +123,8 @@ try {
   await window.getByTestId('save-member-button').click()
   await window.waitForSelector('dialog.modal--form', { state: 'detached' })
   await window.waitForFunction(() =>
-    Array.from(document.querySelectorAll('.members-table tbody tr')).some((row) =>
-      row.textContent?.includes('陈知远') && row.textContent?.includes('建筑设计师'),
+    Array.from(document.querySelectorAll('.members-table tbody tr')).some(
+      (row) => row.textContent?.includes('陈知远') && row.textContent?.includes('建筑设计师'),
     ),
   )
   console.log('[smoke] edited the new member')
@@ -156,7 +156,10 @@ try {
     if (message.type() === 'error') rendererErrors.push(`console: ${message.text()}`)
   })
   await corruptWindow.waitForSelector('.fatal-card', { timeout: 20000 })
-  assert.match(await corruptWindow.locator('.fatal-card__title').innerText(), /无法打开本机族谱数据/)
+  assert.match(
+    await corruptWindow.locator('.fatal-card__title').innerText(),
+    /无法打开本机族谱数据/,
+  )
   assert.equal(await corruptWindow.locator('.person-node').count(), 0)
   assert.equal(await readFile(corruptFile, 'utf8'), brokenContent)
   await corruptWindow.screenshot({ path: join(artifactsDir, 'smoke-data-error.png') })
@@ -166,7 +169,9 @@ try {
   console.log('[smoke] corrupt data shows a blocking error screen without overwriting the file')
 
   assert.deepEqual(rendererErrors, [], `Unexpected renderer errors:\n${rendererErrors.join('\n')}`)
-  console.log('[smoke] PASS — data persisted across restart, errors handled, renderer had no errors')
+  console.log(
+    '[smoke] PASS — data persisted across restart, errors handled, renderer had no errors',
+  )
   await rm(dataDir, { recursive: true, force: true })
 } catch (error) {
   if (activeApp) {

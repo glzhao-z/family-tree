@@ -18,11 +18,7 @@ import { PersonDetail } from '@renderer/components/PersonDetail'
 import { PersonSearch } from '@renderer/components/PersonSearch'
 import { DescentEdge, UnionEdge } from '@renderer/components/tree/FamilyEdges'
 import { PersonNode } from '@renderer/components/tree/PersonNode'
-import {
-  buildFlowGraph,
-  PERSON_NODE_HEIGHT,
-  PERSON_NODE_WIDTH,
-} from '@renderer/lib/treeLayout'
+import { buildFlowGraph, PERSON_NODE_HEIGHT, PERSON_NODE_WIDTH } from '@renderer/lib/treeLayout'
 
 export interface TreeFocusRequest {
   personId: string
@@ -93,8 +89,7 @@ function TreeWorkspace({
 
   const founder = getFounder(document)
   const memberCount = document.persons.length
-  const generationCount =
-    generations.size > 0 ? Math.max(...Array.from(generations.values())) : 0
+  const generationCount = generations.size > 0 ? Math.max(...Array.from(generations.values())) : 0
 
   const subtitle =
     memberCount === 0
@@ -179,7 +174,11 @@ function TreeWorkspace({
           <p className="page-subtitle">{subtitle}</p>
         </div>
         <div className="page-header__actions">
-          <PersonSearch persons={document.persons} generations={generations} onChoose={handleChoose} />
+          <PersonSearch
+            persons={document.persons}
+            generations={generations}
+            onChoose={handleChoose}
+          />
           <button
             type="button"
             className="btn btn--primary"
@@ -215,12 +214,7 @@ function TreeWorkspace({
                 onNodeClick={(_event, node) => onSelectPerson(node.id)}
                 fitViewOptions={FIT_VIEW_OPTIONS}
               >
-                <Background
-                  variant={BackgroundVariant.Dots}
-                  gap={22}
-                  size={1.2}
-                  color="#d7c8b1"
-                />
+                <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="#d7c8b1" />
                 <Controls showInteractive={false} fitViewOptions={FIT_VIEW_OPTIONS} />
               </ReactFlow>
               <div className="tree-hint" aria-hidden="true">

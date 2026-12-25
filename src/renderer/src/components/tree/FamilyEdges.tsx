@@ -1,7 +1,12 @@
 import { getStraightPath, type EdgeProps } from '@xyflow/react'
 import type { DescentFlowEdge, UnionFlowEdge } from '@renderer/lib/treeLayout'
 
-function buildDescentPath(sourceX: number, sourceY: number, targetX: number, targetY: number): string {
+function buildDescentPath(
+  sourceX: number,
+  sourceY: number,
+  targetX: number,
+  targetY: number,
+): string {
   const dx = targetX - sourceX
   const dy = targetY - sourceY
   if (Math.abs(dx) < 0.5 || Math.abs(dy) < 1) {
@@ -25,7 +30,13 @@ function buildDescentPath(sourceX: number, sourceY: number, targetX: number, tar
   ].join(' ')
 }
 
-export function DescentEdge({ sourceX, sourceY, targetX, targetY, data }: EdgeProps<DescentFlowEdge>) {
+export function DescentEdge({
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  data,
+}: EdgeProps<DescentFlowEdge>) {
   const path = buildDescentPath(sourceX, sourceY, targetX, targetY)
   const active = Boolean(data?.active)
 

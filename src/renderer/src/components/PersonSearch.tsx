@@ -73,7 +73,12 @@ export function PersonSearch({ persons, generations, onChoose }: PersonSearchPro
       />
 
       {open && hasQuery && (
-        <div className="search__popover" id="person-search-results" role="listbox" aria-label="搜索结果">
+        <div
+          className="search__popover"
+          id="person-search-results"
+          role="listbox"
+          aria-label="搜索结果"
+        >
           {results.length === 0 ? (
             <div className="search__empty">没有找到匹配的成员</div>
           ) : (

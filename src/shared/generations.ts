@@ -157,10 +157,7 @@ export function toChineseNumber(value: number): string {
   return String(integer)
 }
 
-export function pickFounderFallback(
-  persons: Person[],
-  generations: GenerationMap,
-): string | null {
+export function pickFounderFallback(persons: Person[], generations: GenerationMap): string | null {
   if (persons.length === 0) return null
   return [...persons].sort((a, b) => {
     const generationDiff = (generations.get(a.id) ?? 1) - (generations.get(b.id) ?? 1)

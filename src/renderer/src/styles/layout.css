@@ -11,8 +11,7 @@
   height: var(--titlebar-height);
   padding: 0 22px;
   background:
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035), transparent 38%),
-    var(--forest-900);
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035), transparent 38%), var(--forest-900);
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   color: #f1e6d4;
   user-select: none;

@@ -196,7 +196,9 @@ export function PersonDetail({
             {parentGroups.map((group) => (
               <div className="relation-row" key={group.role}>
                 <span className="relation-row__label">{parentRoleLabel(group.role)}</span>
-                <div className="relation-row__chips">{relationChips(group.entries, onSelectRelated)}</div>
+                <div className="relation-row__chips">
+                  {relationChips(group.entries, onSelectRelated)}
+                </div>
               </div>
             ))}
             {spousePersons.length > 0 && (

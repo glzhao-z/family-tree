@@ -20,7 +20,10 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-function sampleProfile(name: string, overrides: Partial<PersonProfileInput> = {}): PersonProfileInput {
+function sampleProfile(
+  name: string,
+  overrides: Partial<PersonProfileInput> = {},
+): PersonProfileInput {
   return {
     name,
     gender: 'unknown',

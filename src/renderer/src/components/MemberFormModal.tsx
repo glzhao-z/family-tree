@@ -19,11 +19,7 @@ import type {
   PersonProfileInput,
 } from '@shared/types'
 import { toErrorMessage } from '@renderer/lib/api'
-import {
-  GENDER_OPTIONS,
-  LIFE_STATUS_OPTIONS,
-  trimToUndefined,
-} from '@renderer/lib/format'
+import { GENDER_OPTIONS, LIFE_STATUS_OPTIONS, trimToUndefined } from '@renderer/lib/format'
 import { Avatar } from './Avatar'
 
 type FieldErrorKey = 'name' | 'birthDate' | 'deathDate' | 'parents' | 'spouseIds'
@@ -93,13 +89,7 @@ function initialValues(person: Person | undefined, tree: FamilyBookDocument): Me
   }
 }
 
-export function MemberFormModal({
-  mode,
-  tree,
-  person,
-  onClose,
-  onSubmit,
-}: MemberFormModalProps) {
+export function MemberFormModal({ mode, tree, person, onClose, onSubmit }: MemberFormModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const isEdit = mode === 'edit'
   const [values, setValues] = useState<MemberFormValues>(() => initialValues(person, tree))

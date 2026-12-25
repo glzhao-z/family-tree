@@ -33,7 +33,11 @@ function isTrustedSender(event: IpcMainInvokeEvent, devServerUrl: string | undef
   }
 
   const expected = pathToFileURL(join(__dirname, '../renderer/index.html')).href
-  return frameUrl === expected || frameUrl.startsWith(`${expected}?`) || frameUrl.startsWith(`${expected}#`)
+  return (
+    frameUrl === expected ||
+    frameUrl.startsWith(`${expected}?`) ||
+    frameUrl.startsWith(`${expected}#`)
+  )
 }
 
 async function invoke<T>(
@@ -63,11 +67,8 @@ export function registerIpcHandlers(store: FamilyStore, devServerUrl: string | u
   )
 
   ipcMain.handle(IPC_CHANNELS.upsertPerson, (event, rawInput: unknown) =>
-    invoke<UpsertPersonResult>(
-      event,
-      devServerUrl,
-      IPC_CHANNELS.upsertPerson,
-      () => store.upsertPerson(rawInput as PersonEditorInput),
+    invoke<UpsertPersonResult>(event, devServerUrl, IPC_CHANNELS.upsertPerson, () =>
+      store.upsertPerson(rawInput as PersonEditorInput),
     ),
   )
 

@@ -11,7 +11,13 @@ export function PersonNode({ data }: NodeProps<PersonFlowNode>) {
       data-testid="person-node"
       data-person-id={person.id}
     >
-      <Handle type="target" position={Position.Top} id="top" isConnectable={false} className="flow-handle" />
+      <Handle
+        type="target"
+        position={Position.Top}
+        id="top"
+        isConnectable={false}
+        className="flow-handle"
+      />
       <Handle
         type="source"
         position={Position.Bottom}

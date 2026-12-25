@@ -1,12 +1,6 @@
 import { parseDateInput } from './dates'
 import { AppError } from './errors'
-import type {
-  ChildLink,
-  FamilyBookDocument,
-  PartialDate,
-  Person,
-  Union,
-} from './types'
+import type { ChildLink, FamilyBookDocument, PartialDate, Person, Union } from './types'
 import { validateDocument } from './validation'
 
 function date(text: string): PartialDate {
@@ -29,8 +23,7 @@ export function createDemoDocument(now: string = new Date().toISOString()): Fami
       ancestralHome: '福建 · 泉州',
       residence: '福建 · 泉州',
       occupation: '私塾先生',
-      biography:
-        '早年执教于泉州城南，抗战后参与乡里修谱。晚年喜书法，常以“耕读传家”训示后辈。',
+      biography: '早年执教于泉州城南，抗战后参与乡里修谱。晚年喜书法，常以“耕读传家”训示后辈。',
       createdAt: now,
       updatedAt: now,
     },
