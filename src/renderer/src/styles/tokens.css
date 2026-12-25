@@ -1,0 +1,56 @@
+:root {
+  --font-sans: 'Noto Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC',
+    'Hiragino Sans GB', sans-serif;
+  --font-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, SimSun, serif;
+
+  --paper-0: #f8f3ea;
+  --paper-1: #f3ecdf;
+  --paper-2: #ece2d2;
+  --surface: #fffdf8;
+  --surface-soft: #fbf7ef;
+  --surface-muted: #f5efe4;
+  --surface-hover: #fcf8f1;
+
+  --ink: #1c2923;
+  --ink-2: #33423a;
+  --ink-3: #55635b;
+  --muted: #7d776b;
+  --muted-2: #9a9385;
+  --faint: #b7ad9d;
+
+  --line: #e4dac9;
+  --line-strong: #d5c7b2;
+  --line-soft: #eee5d7;
+
+  --forest-950: #0f1c17;
+  --forest-900: #13241d;
+  --forest-800: #192d25;
+  --forest-700: #223a31;
+
+  --jade: #3f6a59;
+  --jade-deep: #2f5244;
+  --jade-soft: #e4ede7;
+  --seal: #b43d2e;
+  --seal-deep: #923023;
+  --seal-soft: #f3e1da;
+  --gold: #c2a065;
+  --gold-soft: #efe3cd;
+  --danger: #983326;
+  --danger-soft: #f6e3de;
+
+  --shadow-canvas: 0 26px 70px -48px rgba(32, 43, 35, 0.58), 0 2px 8px rgba(32, 43, 35, 0.04);
+  --shadow-panel: 0 18px 48px -36px rgba(32, 43, 35, 0.48), 0 1px 3px rgba(32, 43, 35, 0.03);
+  --shadow-popover: 0 18px 44px -18px rgba(18, 31, 24, 0.38);
+  --shadow-float: 0 18px 48px -20px rgba(12, 24, 18, 0.5);
+
+  --radius-xl: 22px;
+  --radius-lg: 18px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+
+  --titlebar-height: 44px;
+  --tree-node-width: 196px;
+  --tree-node-height: 96px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
