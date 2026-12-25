@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,8 +16,8 @@ const dataDir = await mkdtemp(join(tmpdir(), 'zongpu-smoke-'))
 const rendererErrors = []
 let activeApp = null
 
-function launchApp() {
-  const env = { ...process.env, FAMILY_TREE_USER_DATA: dataDir }
+function launchApp(dataDirectory = dataDir) {
+  const env = { ...process.env, FAMILY_TREE_USER_DATA: dataDirectory }
   delete env.ELECTRON_RUN_AS_NODE
   return electron.launch({
     executablePath: electronPath,
@@ -63,7 +63,11 @@ try {
   await window.waitForFunction(
     () => document.querySelector('.profile__name')?.textContent === '陈知行',
   )
-  console.log('[smoke] search focused the matching person')
+  await window.locator('.relation-chip', { hasText: '陈明哲' }).click()
+  await window.waitForFunction(
+    () => document.querySelector('.profile__name')?.textContent === '陈明哲',
+  )
+  console.log('[smoke] search focused the matching person and relation chips navigate')
 
   // 新增带父母的成员
   await window.getByTestId('add-member-button').click()
@@ -138,8 +142,31 @@ try {
   await activeApp.close()
   activeApp = null
 
+  // 损坏的数据文件：应用应给出阻塞错误页，且不能覆盖原文件
+  const corruptDir = await mkdtemp(join(tmpdir(), 'zongpu-corrupt-'))
+  const corruptFileDirectory = join(corruptDir, 'data')
+  await mkdir(corruptFileDirectory, { recursive: true })
+  const corruptFile = join(corruptFileDirectory, 'family-tree.json')
+  const brokenContent = '{ this is not valid json'
+  await writeFile(corruptFile, brokenContent, 'utf8')
+  activeApp = await launchApp(corruptDir)
+  const corruptWindow = await activeApp.firstWindow({ timeout: 30000 })
+  corruptWindow.on('pageerror', (error) => rendererErrors.push(`pageerror: ${error.message}`))
+  corruptWindow.on('console', (message) => {
+    if (message.type() === 'error') rendererErrors.push(`console: ${message.text()}`)
+  })
+  await corruptWindow.waitForSelector('.fatal-card', { timeout: 20000 })
+  assert.match(await corruptWindow.locator('.fatal-card__title').innerText(), /无法打开本机族谱数据/)
+  assert.equal(await corruptWindow.locator('.person-node').count(), 0)
+  assert.equal(await readFile(corruptFile, 'utf8'), brokenContent)
+  await corruptWindow.screenshot({ path: join(artifactsDir, 'smoke-data-error.png') })
+  await activeApp.close()
+  activeApp = null
+  await rm(corruptDir, { recursive: true, force: true })
+  console.log('[smoke] corrupt data shows a blocking error screen without overwriting the file')
+
   assert.deepEqual(rendererErrors, [], `Unexpected renderer errors:\n${rendererErrors.join('\n')}`)
-  console.log('[smoke] PASS — data persisted across restart, renderer had no errors')
+  console.log('[smoke] PASS — data persisted across restart, errors handled, renderer had no errors')
   await rm(dataDir, { recursive: true, force: true })
 } catch (error) {
   if (activeApp) {
