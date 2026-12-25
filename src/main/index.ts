@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, Menu, screen, type MenuItemConstructorOptions } from 'electron'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { registerIpcHandlers } from './ipc'
@@ -86,12 +86,27 @@ function resolveIconPath(): string | undefined {
 function createWindow(): void {
   const isMac = process.platform === 'darwin'
   const icon = resolveIconPath()
+  const workArea = screen.getPrimaryDisplay().workAreaSize
+  const preferredWidth = 1480
+  const preferredHeight = 930
+  const minimumWidth = 1120
+  const minimumHeight = 680
+  const windowMargin = 24
+  const width = Math.max(
+    Math.min(minimumWidth, workArea.width),
+    Math.min(preferredWidth, workArea.width - windowMargin),
+  )
+  const height = Math.max(
+    Math.min(minimumHeight, workArea.height),
+    Math.min(preferredHeight, workArea.height - windowMargin),
+  )
 
   const window = new BrowserWindow({
-    width: 1480,
-    height: 930,
-    minWidth: 1180,
-    minHeight: 760,
+    width,
+    height,
+    minWidth: Math.min(minimumWidth, width),
+    minHeight: Math.min(minimumHeight, height),
+    center: true,
     show: false,
     backgroundColor: '#f3ecdf',
     title: '宗谱',
