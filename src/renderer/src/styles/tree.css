@@ -384,7 +384,7 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 324px;
+  width: 348px;
   min-height: 0;
   padding: 20px 22px 22px;
   overflow-y: auto;
@@ -708,7 +708,7 @@
   }
 
   .detail-panel {
-    width: 300px;
+    width: 320px;
     padding: 18px 18px 20px;
   }
 

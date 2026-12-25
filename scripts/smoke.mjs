@@ -34,16 +34,37 @@ async function prepareWindow(app) {
     if (message.type() === 'error') rendererErrors.push(`console: ${message.text()}`)
   })
   await window.waitForLoadState('domcontentloaded')
-  await window.waitForSelector('.person-node', { timeout: 20000 })
+  await window.waitForSelector('.gate-cover', { timeout: 20000 })
   return window
+}
+
+async function enterGateByKeyboard(window) {
+  await window.keyboard.press('Enter')
+  await window.waitForSelector('.person-node', { timeout: 20000 })
+}
+
+async function enterGateByDoor(window) {
+  await window.getByTestId('gate-door-left').click()
+  await window.waitForSelector('.person-node', { timeout: 20000 })
 }
 
 try {
   activeApp = await launchApp()
   let window = await prepareWindow(activeApp)
 
+  assert.equal(await window.locator('.gate-plaque__name').innerText(), '陈氏宗谱')
+  assert.equal(await window.getByTestId('topbar-home-tab').getAttribute('aria-current'), 'page')
+  assert.equal(await window.getByTestId('add-member-button').count(), 0)
+  await window.waitForTimeout(900)
+  await window.screenshot({ path: join(artifactsDir, 'smoke-home.png') })
+  console.log('[smoke] gate home loaded as the startup cover with the current family name')
+
+  await enterGateByKeyboard(window)
+
   const title = await window.title()
-  assert.match(title, /宗谱/)
+  assert.match(title, /陈氏宗谱 · 宗谱/)
+  assert.equal(await window.getByTestId('topbar-tree-tab').getAttribute('aria-current'), 'page')
+  assert.equal(await window.getByTestId('add-member-button').count(), 1)
   assert.equal(await window.locator('.person-node').count(), 14)
   assert.equal(await window.locator('.person-node.is-selected').count(), 1)
   assert.equal(await window.locator('.profile__name').innerText(), '陈守仁')
@@ -54,9 +75,9 @@ try {
   })
   await window.waitForTimeout(500)
   await window.screenshot({ path: join(artifactsDir, 'smoke-tree.png') })
-  console.log('[smoke] tree view loaded, fitted, with 14 demo members')
+  console.log('[smoke] pushing the gate open by keyboard loaded the tree with 14 demo members')
 
-  // 搜索聚焦
+  // 搜索聚焦（顶部栏全局搜索）
   const treeSearch = window.getByRole('combobox', { name: '搜索族谱成员' })
   await treeSearch.fill('知行')
   await treeSearch.press('Enter')
@@ -67,7 +88,7 @@ try {
   await window.waitForFunction(
     () => document.querySelector('.profile__name')?.textContent === '陈明哲',
   )
-  console.log('[smoke] search focused the matching person and relation chips navigate')
+  console.log('[smoke] top-bar search focused the matching person and relation chips navigate')
 
   // 新增带父母的成员
   await window.getByTestId('add-member-button').click()
@@ -88,17 +109,30 @@ try {
   await activeApp.close()
   activeApp = null
 
-  // 重新打开：验证新增内容已持久化，然后测试编辑与删除
+  // 重新打开：大门首页再次出现；用门扇进入并验证新增内容已持久化
   activeApp = await launchApp()
   window = await prepareWindow(activeApp)
+  assert.equal(await window.locator('.gate-plaque__name').innerText(), '陈氏宗谱')
+  await enterGateByDoor(window)
   await window.waitForFunction(() => document.querySelectorAll('.person-node').length === 15)
+  console.log('[smoke] relaunched, opened the gate by clicking its door, and found 15 members')
 
-  await window.getByRole('button', { name: /成员名录/ }).click()
+  await window.getByTestId('topbar-members-tab').click()
   await window.waitForSelector('.members-card')
-  await window.screenshot({ path: join(artifactsDir, 'smoke-members.png') })
   assert.equal(await window.locator('[data-testid="member-row"]').count(), 15)
   assert.equal(await window.getByText('陈知远', { exact: true }).count(), 1)
-  console.log('[smoke] reloaded and confirmed 陈知远 persisted in the member list')
+
+  const membersSearch = window.getByRole('searchbox', { name: '筛选成员名录' })
+  await membersSearch.fill('知远')
+  await window.waitForFunction(
+    () => document.querySelectorAll('[data-testid="member-row"]').length === 1,
+  )
+  await window.getByRole('button', { name: '清除筛选' }).click()
+  await window.waitForFunction(
+    () => document.querySelectorAll('[data-testid="member-row"]').length === 15,
+  )
+  await window.screenshot({ path: join(artifactsDir, 'smoke-members.png') })
+  console.log('[smoke] reloaded, filtered the member list from the top bar, and cleared filters')
 
   await window.getByRole('button', { name: '在世系图中查看 陈知远' }).click()
   await window.waitForSelector('.tree-layout')
@@ -114,7 +148,7 @@ try {
   await window.screenshot({ path: join(artifactsDir, 'smoke-tree-focus.png') })
   console.log('[smoke] opened the member in the tree and centered the viewport')
 
-  await window.getByRole('button', { name: /成员名录/ }).click()
+  await window.getByTestId('topbar-members-tab').click()
   await window.waitForSelector('.members-card')
 
   await window.getByRole('button', { name: '编辑 陈知远' }).click()
@@ -139,10 +173,20 @@ try {
   assert.equal(await window.getByText('陈知远', { exact: true }).count(), 0)
   console.log('[smoke] removed the new member and restored 14 members')
 
+  // 首页可随时返回，也可用顶部导航直接进入工作区
+  await window.getByTestId('topbar-home-tab').click()
+  await window.waitForSelector('.gate-cover')
+  assert.equal(await window.locator('.gate-plaque__name').innerText(), '陈氏宗谱')
+  assert.equal(await window.getByTestId('add-member-button').count(), 0)
+  await window.getByTestId('topbar-tree-tab').click()
+  await window.waitForSelector('.person-node')
+  assert.equal(await window.getByTestId('topbar-tree-tab').getAttribute('aria-current'), 'page')
+  console.log('[smoke] returned to the gate home from the workspace and re-entered via top-bar nav')
+
   await activeApp.close()
   activeApp = null
 
-  // 损坏的数据文件：应用应给出阻塞错误页，且不能覆盖原文件
+  // 损坏的数据文件：应用应给出阻塞错误页，不显示大门，且不能覆盖原文件
   const corruptDir = await mkdtemp(join(tmpdir(), 'zongpu-corrupt-'))
   const corruptFileDirectory = join(corruptDir, 'data')
   await mkdir(corruptFileDirectory, { recursive: true })
@@ -160,6 +204,7 @@ try {
     await corruptWindow.locator('.fatal-card__title').innerText(),
     /无法打开本机族谱数据/,
   )
+  assert.equal(await corruptWindow.locator('.gate-cover').count(), 0)
   assert.equal(await corruptWindow.locator('.person-node').count(), 0)
   assert.equal(await readFile(corruptFile, 'utf8'), brokenContent)
   await corruptWindow.screenshot({ path: join(artifactsDir, 'smoke-data-error.png') })
@@ -170,7 +215,7 @@ try {
 
   assert.deepEqual(rendererErrors, [], `Unexpected renderer errors:\n${rendererErrors.join('\n')}`)
   console.log(
-    '[smoke] PASS — data persisted across restart, errors handled, renderer had no errors',
+    '[smoke] PASS — gate home, top-bar navigation, data persistence, and error handling verified',
   )
   await rm(dataDir, { recursive: true, force: true })
 } catch (error) {

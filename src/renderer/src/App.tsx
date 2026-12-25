@@ -3,6 +3,7 @@ import { deriveGenerations } from '@shared/generations'
 import { findPerson, getChildrenEntries, getParentEntries, getSpouseIds } from '@shared/relations'
 import type { FamilyBookDocument, PersonEditorInput } from '@shared/types'
 import { ConfirmDialog } from '@renderer/components/ConfirmDialog'
+import { GateCover } from '@renderer/components/GateCover'
 import { MemberFormModal } from '@renderer/components/MemberFormModal'
 import {
   FatalScreen,
@@ -10,20 +11,22 @@ import {
   ToastViewport,
   type ToastMessage,
 } from '@renderer/components/Overlays'
-import { Sidebar, type WorkspaceView } from '@renderer/components/Sidebar'
-import { TitleBar } from '@renderer/components/TitleBar'
+import { TopBar, type TopBarSection } from '@renderer/components/TopBar'
 import { unwrap, toErrorMessage } from '@renderer/lib/api'
 import { MembersPage } from '@renderer/pages/MembersPage'
 import { TreePage, type TreeFocusRequest } from '@renderer/pages/TreePage'
 
 type LoadState = 'loading' | 'ready' | 'error'
+type WorkspaceView = 'tree' | 'members'
 type MemberFormState = { mode: 'create' } | { mode: 'edit'; personId: string }
 
 export function App() {
   const [tree, setTree] = useState<FamilyBookDocument | null>(null)
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [startupError, setStartupError] = useState<string | null>(null)
+  const [isHome, setIsHome] = useState(true)
   const [view, setView] = useState<WorkspaceView>('tree')
+  const [searchQuery, setSearchQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [focusRequest, setFocusRequest] = useState<TreeFocusRequest | null>(null)
   const [formState, setFormState] = useState<MemberFormState | null>(null)
@@ -46,7 +49,9 @@ export function App() {
   const applyLoadedSnapshot = useCallback((snapshot: FamilyBookDocument) => {
     setTree(snapshot)
     setSelectedId(snapshot.meta.founderId ?? snapshot.persons[0]?.id ?? null)
+    setIsHome(true)
     setView('tree')
+    setSearchQuery('')
     setFocusRequest(null)
     setStartupError(null)
     setLoadState('ready')
@@ -100,15 +105,47 @@ export function App() {
     setFocusRequest(null)
   }, [])
 
-  const handleNavigate = useCallback((nextView: WorkspaceView) => {
-    setView(nextView)
-    if (nextView === 'tree') setFocusRequest(null)
+  const handleEnterFromGate = useCallback(() => {
+    setIsHome(false)
+  }, [])
+
+  const handleNavigate = useCallback(
+    (section: TopBarSection) => {
+      if (section === 'home') {
+        setIsHome(true)
+        setSearchQuery('')
+        setFocusRequest(null)
+        return
+      }
+      if (isHome || view !== section) {
+        setView(section)
+        setSearchQuery('')
+        setFocusRequest(null)
+      }
+      setIsHome(false)
+    },
+    [isHome, view],
+  )
+
+  const handleSearchChoose = useCallback((personId: string) => {
+    focusSequence.current += 1
+    setSelectedId(personId)
+    setIsHome(false)
+    setView('tree')
+    setSearchQuery('')
+    setFocusRequest({ personId, token: focusSequence.current })
+  }, [])
+
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery('')
   }, [])
 
   const handleViewInTree = useCallback((personId: string) => {
     focusSequence.current += 1
     setSelectedId(personId)
+    setIsHome(false)
     setView('tree')
+    setSearchQuery('')
     setFocusRequest({ personId, token: focusSequence.current })
   }, [])
 
@@ -116,7 +153,7 @@ export function App() {
     await unwrap(window.familyApi.openDataFolder())
   }, [])
 
-  const handleOpenDataFolderFromSidebar = useCallback(() => {
+  const handleOpenDataFolderAction = useCallback(() => {
     void handleOpenDataFolder().catch((error: unknown) => {
       pushToast(toErrorMessage(error), 'error')
     })
@@ -174,7 +211,7 @@ export function App() {
   if (loadState === 'loading') {
     return (
       <div className="app app--immersion">
-        <TitleBar familyName="族谱" saving={false} statusLabel="正在载入…" tone="busy" />
+        <TopBar mode="loading" familyName="族谱" statusLabel="正在载入…" statusTone="busy" />
         <LoadingScreen />
       </div>
     )
@@ -183,7 +220,7 @@ export function App() {
   if (loadState === 'error' || !tree) {
     return (
       <div className="app app--immersion">
-        <TitleBar familyName="族谱" saving={false} statusLabel="数据未载入" tone="error" />
+        <TopBar mode="error" familyName="族谱" statusLabel="数据未载入" statusTone="error" />
         <FatalScreen
           message={startupError ?? '族谱数据不可用。'}
           onRetry={handleRetry}
@@ -215,42 +252,62 @@ export function App() {
         : `「${deleteTarget.name}」当前没有记录中的亲属关系，移出后将从族谱中消失。`
   }
 
+  const familyName = tree.meta.name || '未命名族谱'
+  const activeSection: TopBarSection = isHome ? 'home' : view
+  const statusLabel = isHome ? '谱牒已备' : saving ? '正在保存…' : '已保存至本机'
+  const statusTone = !isHome && saving ? 'busy' : 'ok'
+
   return (
     <div className="app">
-      <TitleBar familyName={tree.meta.name || '未命名族谱'} saving={saving} />
-      <div className="app__body">
-        <Sidebar
-          document={tree}
-          generations={generations}
-          activeView={view}
-          onNavigate={handleNavigate}
-          onOpenDataFolder={handleOpenDataFolderFromSidebar}
-        />
-        <main className="main">
-          {view === 'tree' ? (
-            <TreePage
-              document={tree}
-              generations={generations}
-              selectedId={selectedId}
-              focusRequest={focusRequest}
-              onFocusHandled={handleFocusHandled}
-              onSelectPerson={handleSelectPerson}
-              onAddPerson={openCreateForm}
-              onEditPerson={openEditForm}
-              onDeletePerson={openDeleteDialog}
-            />
-          ) : (
-            <MembersPage
-              document={tree}
-              generations={generations}
-              onAddPerson={openCreateForm}
-              onEditPerson={openEditForm}
-              onDeletePerson={openDeleteDialog}
-              onViewInTree={handleViewInTree}
-            />
-          )}
-        </main>
-      </div>
+      <TopBar
+        mode="ready"
+        familyName={familyName}
+        statusLabel={statusLabel}
+        statusTone={statusTone}
+        activeSection={activeSection}
+        memberCount={tree.persons.length}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        persons={tree.persons}
+        generations={generations}
+        onSearchChoose={handleSearchChoose}
+        onNavigate={handleNavigate}
+        onAddPerson={openCreateForm}
+        onOpenDataFolder={handleOpenDataFolderAction}
+      />
+
+      {isHome ? (
+        <GateCover familyName={familyName} onEnter={handleEnterFromGate} />
+      ) : (
+        <div className="workspace">
+          <main className="main">
+            {view === 'tree' ? (
+              <TreePage
+                document={tree}
+                generations={generations}
+                selectedId={selectedId}
+                focusRequest={focusRequest}
+                onFocusHandled={handleFocusHandled}
+                onSelectPerson={handleSelectPerson}
+                onAddPerson={openCreateForm}
+                onEditPerson={openEditForm}
+                onDeletePerson={openDeleteDialog}
+              />
+            ) : (
+              <MembersPage
+                document={tree}
+                generations={generations}
+                searchQuery={searchQuery}
+                onClearSearch={handleClearSearch}
+                onAddPerson={openCreateForm}
+                onEditPerson={openEditForm}
+                onDeletePerson={openDeleteDialog}
+                onViewInTree={handleViewInTree}
+              />
+            )}
+          </main>
+        </div>
+      )}
 
       <ToastViewport messages={toasts} />
 

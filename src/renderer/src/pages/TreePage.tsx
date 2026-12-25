@@ -12,10 +12,10 @@ import {
 } from '@xyflow/react'
 import { Plus, Sprout } from 'lucide-react'
 import { getFounder } from '@shared/relations'
-import { toChineseNumber, type GenerationMap } from '@shared/generations'
+import type { GenerationMap } from '@shared/generations'
 import type { FamilyBookDocument } from '@shared/types'
+import { FamilyStats } from '@renderer/components/FamilyStats'
 import { PersonDetail } from '@renderer/components/PersonDetail'
-import { PersonSearch } from '@renderer/components/PersonSearch'
 import { DescentEdge, UnionEdge } from '@renderer/components/tree/FamilyEdges'
 import { PersonNode } from '@renderer/components/tree/PersonNode'
 import { buildFlowGraph, PERSON_NODE_HEIGHT, PERSON_NODE_WIDTH } from '@renderer/lib/treeLayout'
@@ -89,16 +89,15 @@ function TreeWorkspace({
 
   const founder = getFounder(document)
   const memberCount = document.persons.length
-  const generationCount = generations.size > 0 ? Math.max(...Array.from(generations.values())) : 0
-
   const subtitle =
     memberCount === 0
       ? '尚未录入成员，从第一位家人开始记录。'
       : [
           founder ? `以 ${founder.name} 为始祖` : '尚未指定始祖',
-          `${toChineseNumber(generationCount)}世传承`,
-          `${memberCount} 位成员`,
-        ].join(' · ')
+          document.meta.description?.trim() || null,
+        ]
+          .filter((part): part is string => Boolean(part))
+          .join(' · ')
 
   const focusPerson = useCallback(
     (personId: string) => {
@@ -112,14 +111,6 @@ function TreeWorkspace({
       )
     },
     [flow],
-  )
-
-  const handleChoose = useCallback(
-    (personId: string) => {
-      onSelectPerson(personId)
-      focusPerson(personId)
-    },
-    [focusPerson, onSelectPerson],
   )
 
   const handleSelectRelated = useCallback(
@@ -173,22 +164,7 @@ function TreeWorkspace({
           <h1 className="page-title">{document.meta.name || '未命名族谱'}</h1>
           <p className="page-subtitle">{subtitle}</p>
         </div>
-        <div className="page-header__actions">
-          <PersonSearch
-            persons={document.persons}
-            generations={generations}
-            onChoose={handleChoose}
-          />
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={onAddPerson}
-            data-testid="add-member-button"
-          >
-            <Plus size={17} strokeWidth={2} />
-            添加成员
-          </button>
-        </div>
+        <FamilyStats document={document} generations={generations} />
       </header>
 
       <div className="tree-layout">

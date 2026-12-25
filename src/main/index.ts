@@ -113,12 +113,12 @@ function createWindow(): void {
     ...(icon ? { icon } : {}),
     titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
     ...(isMac
-      ? { trafficLightPosition: { x: 18, y: 15 } }
+      ? { trafficLightPosition: { x: 18, y: 22 } }
       : {
           titleBarOverlay: {
             color: '#12211c',
             symbolColor: '#f1e6d4',
-            height: 44,
+            height: 58,
           },
         }),
     webPreferences: {

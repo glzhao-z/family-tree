@@ -339,7 +339,7 @@ export function createDemoDocument(now: string = new Date().toISOString()): Fami
     schemaVersion: 1,
     meta: {
       id: 'book-chen',
-      name: '陈氏族谱',
+      name: '陈氏宗谱',
       description: '福建泉州陈氏一支，四代人的迁徙与传承。',
       founderId: 'p-shouren',
       createdAt: now,

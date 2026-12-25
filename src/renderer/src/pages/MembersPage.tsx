@@ -4,6 +4,7 @@ import { getGenerationLabel, type GenerationMap } from '@shared/generations'
 import { comparePersonsByBirth, getFounder } from '@shared/relations'
 import type { FamilyBookDocument, Gender } from '@shared/types'
 import { Avatar } from '@renderer/components/Avatar'
+import { FamilyStats } from '@renderer/components/FamilyStats'
 import {
   formatLifeSpan,
   genderShortLabel,
@@ -14,6 +15,8 @@ import {
 interface MembersPageProps {
   document: FamilyBookDocument
   generations: GenerationMap
+  searchQuery: string
+  onClearSearch: () => void
   onAddPerson: () => void
   onEditPerson: (personId: string) => void
   onDeletePerson: (personId: string) => void
@@ -32,12 +35,13 @@ const GENDER_FILTERS: ReadonlyArray<{ value: GenderFilter; label: string }> = [
 export function MembersPage({
   document,
   generations,
+  searchQuery,
+  onClearSearch,
   onAddPerson,
   onEditPerson,
   onDeletePerson,
   onViewInTree,
 }: MembersPageProps) {
-  const [query, setQuery] = useState('')
   const [generationFilter, setGenerationFilter] = useState('')
   const [genderFilter, setGenderFilter] = useState<GenderFilter>('all')
 
@@ -60,7 +64,7 @@ export function MembersPage({
   )
 
   const filteredPersons = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase('zh-CN')
+    const term = searchQuery.trim().toLocaleLowerCase('zh-CN')
     return orderedPersons.filter((person) => {
       if (term && !searchableText(person).includes(term)) return false
       if (generationFilter && (generations.get(person.id) ?? 1) !== Number(generationFilter)) {
@@ -69,23 +73,19 @@ export function MembersPage({
       if (genderFilter !== 'all' && person.gender !== genderFilter) return false
       return true
     })
-  }, [genderFilter, generationFilter, generations, orderedPersons, query])
+  }, [genderFilter, generationFilter, generations, orderedPersons, searchQuery])
 
-  const hasActiveFilters = Boolean(query.trim() || generationFilter || genderFilter !== 'all')
+  const hasActiveFilters = Boolean(searchQuery.trim() || generationFilter || genderFilter !== 'all')
   const clearFilters = (): void => {
-    setQuery('')
     setGenerationFilter('')
     setGenderFilter('all')
+    onClearSearch()
   }
 
   const subtitle =
     document.persons.length === 0
       ? '尚未录入成员。'
-      : [
-          `${document.persons.length} 位成员`,
-          founder ? `以 ${founder.name} 为始祖` : null,
-          '按世次与出生时间排列',
-        ]
+      : [founder ? `以 ${founder.name} 为始祖` : null, '按世次与出生时间排列']
           .filter((part): part is string => Boolean(part))
           .join(' · ')
 
@@ -97,28 +97,7 @@ export function MembersPage({
           <h1 className="page-title">成员名录</h1>
           <p className="page-subtitle">{subtitle}</p>
         </div>
-        <div className="page-header__actions">
-          <div className="search search--members">
-            <Search size={16} strokeWidth={1.8} className="search__icon" aria-hidden="true" />
-            <input
-              className="search__input"
-              type="search"
-              aria-label="搜索成员名录"
-              placeholder="搜索姓名、字号、地点或职业"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </div>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={onAddPerson}
-            data-testid="add-member-button"
-          >
-            <Plus size={17} strokeWidth={2} />
-            添加成员
-          </button>
-        </div>
+        <FamilyStats document={document} generations={generations} />
       </header>
 
       <section className="members-card" aria-label="成员名录列表">
@@ -188,7 +167,9 @@ export function MembersPage({
               <Search size={26} strokeWidth={1.5} />
             </div>
             <h2 className="empty-state__title">没有找到符合条件的成员</h2>
-            <p className="empty-state__text">尝试更换关键词，或清除当前的世次与性别筛选。</p>
+            <p className="empty-state__text">
+              尝试更换顶部搜索关键词，或清除当前的世次与性别筛选。
+            </p>
             <button type="button" className="btn btn--secondary" onClick={clearFilters}>
               清除筛选
             </button>

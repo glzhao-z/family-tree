@@ -5,88 +5,101 @@ import type { Person } from '@shared/types'
 import { formatLifeSpan, searchableText } from '@renderer/lib/format'
 import { Avatar } from './Avatar'
 
-interface PersonSearchProps {
+interface TopBarSearchProps {
+  mode: 'tree' | 'members'
+  value: string
+  onChange: (value: string) => void
   persons: Person[]
   generations: GenerationMap
-  onChoose: (personId: string) => void
+  onChoosePerson: (personId: string) => void
 }
 
-export function PersonSearch({ persons, generations, onChoose }: PersonSearchProps) {
-  const [query, setQuery] = useState('')
+export function TopBarSearch({
+  mode,
+  value,
+  onChange,
+  persons,
+  generations,
+  onChoosePerson,
+}: TopBarSearchProps) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
+  const isTree = mode === 'tree'
+  const hasQuery = value.trim().length > 0
 
   const results = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase('zh-CN')
-    if (!term) return []
+    if (!isTree || !hasQuery) return []
+    const term = value.trim().toLocaleLowerCase('zh-CN')
     return persons
       .filter((person) => searchableText(person).includes(term))
       .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
       .slice(0, 8)
-  }, [persons, query])
+  }, [hasQuery, isTree, persons, value])
 
   useEffect(() => {
-    if (!open) return
+    if (!isTree || !open) return
     const handlePointerDown = (event: PointerEvent): void => {
       if (!containerRef.current?.contains(event.target as Node)) setOpen(false)
     }
     document.addEventListener('pointerdown', handlePointerDown)
     return () => document.removeEventListener('pointerdown', handlePointerDown)
-  }, [open])
+  }, [isTree, open])
+
+  const showPopover = isTree && open && hasQuery
 
   const choose = (personId: string): void => {
     setOpen(false)
-    setQuery('')
-    onChoose(personId)
+    onChoosePerson(personId)
   }
 
-  const hasQuery = query.trim().length > 0
-
   return (
-    <div className="search" ref={containerRef}>
-      <Search size={16} strokeWidth={1.8} className="search__icon" aria-hidden="true" />
+    <div className="topbar-search" ref={containerRef}>
+      <Search size={15} strokeWidth={1.8} className="topbar-search__icon" aria-hidden="true" />
       <input
-        className="search__input"
-        type="text"
-        role="combobox"
-        aria-label="搜索族谱成员"
-        aria-expanded={open && hasQuery}
-        aria-controls="person-search-results"
-        aria-autocomplete="list"
-        placeholder="搜索成员…"
-        value={query}
+        className="topbar-search__input"
+        type="search"
+        role={isTree ? 'combobox' : 'searchbox'}
+        aria-label={isTree ? '搜索族谱成员' : '筛选成员名录'}
+        aria-expanded={isTree ? showPopover : undefined}
+        aria-controls={isTree ? 'topbar-search-results' : undefined}
+        aria-autocomplete={isTree ? 'list' : undefined}
+        placeholder={isTree ? '搜索成员，快速定位…' : '搜索姓名、字号、地点或职业'}
+        value={value}
         onChange={(event) => {
-          setQuery(event.target.value)
-          setOpen(true)
+          onChange(event.target.value)
+          if (isTree) setOpen(true)
         }}
         onFocus={() => {
-          if (hasQuery) setOpen(true)
+          if (isTree && hasQuery) setOpen(true)
         }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             setOpen(false)
-          } else if (event.key === 'Enter' && open && results[0]) {
+          } else if (event.key === 'Enter' && showPopover && results[0]) {
             event.preventDefault()
             choose(results[0].id)
           }
         }}
+        onBlur={(event) => {
+          if (!containerRef.current?.contains(event.relatedTarget as Node | null)) setOpen(false)
+        }}
       />
 
-      {open && hasQuery && (
+      {showPopover && (
         <div
-          className="search__popover"
-          id="person-search-results"
+          className="topbar-search__popover"
+          id="topbar-search-results"
           role="listbox"
           aria-label="搜索结果"
         >
           {results.length === 0 ? (
-            <div className="search__empty">没有找到匹配的成员</div>
+            <div className="topbar-search__empty">没有找到匹配的成员</div>
           ) : (
             results.map((person) => (
               <button
                 key={person.id}
                 type="button"
-                className="search-result"
+                className="topbar-result"
                 role="option"
                 aria-selected={false}
                 tabIndex={-1}
@@ -94,9 +107,9 @@ export function PersonSearch({ persons, generations, onChoose }: PersonSearchPro
                 onClick={() => choose(person.id)}
               >
                 <Avatar person={person} size="xs" />
-                <span className="search-result__body">
-                  <span className="search-result__name">{person.name}</span>
-                  <span className="search-result__meta">
+                <span className="topbar-result__body">
+                  <span className="topbar-result__name">{person.name}</span>
+                  <span className="topbar-result__meta">
                     {getGenerationLabel(generations.get(person.id) ?? 1)} · {formatLifeSpan(person)}
                   </span>
                 </span>
