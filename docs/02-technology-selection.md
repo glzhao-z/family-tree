@@ -2,10 +2,11 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 版本 | v0.1（评审稿） |
+| 版本 | v0.2（M0 已实施） |
 | 日期 | 2026-12-25 |
-| 状态 | 待确认；确认前不进入编码 |
+| 状态 | M0 已按本方案实现并通过验证；Node 22.14.0 LTS 已验证 |
 | 需求文档 | [01-requirements-analysis.md](./01-requirements-analysis.md) |
+| 实施记录 | [03-development-guide.md](./03-development-guide.md) |
 
 ## 1. 选型原则
 
@@ -21,7 +22,7 @@
 | 层次 | 选择 | 版本（2026-12-25 核对） | 说明 |
 | --- | --- | --- | --- |
 | 桌面运行时 | Electron | 45.8.2 | 当前最新稳定版；npm 包要求 Node >= 22.12 |
-| 开发运行时 | Node.js + npm | Node 24 LTS（建议） | 生成锁文件 `package-lock.json`；本机现为 Node 20.19.0，需升级 |
+| 开发运行时 | Node.js + npm | Node 22.14.0 LTS（已验证；建议 24 LTS） | `engines` 要求 `>=22.14.0`；生成并提交 `package-lock.json` |
 | 语言 | TypeScript | 5.9.3 | `strict` 模式；TypeScript 7 待周边工具稳定后再评估 |
 | 界面 | React + React DOM | 19.3.1 | 函数组件 + Hooks |
 | 构建 | electron-vite | 6.0.0 | 统一管理 main / preload / renderer 的构建与开发服务器 |
@@ -36,16 +37,15 @@
 | 打包 | electron-builder | 26.18.0 | 先 Windows NSIS，后续再扩展 macOS/Linux |
 | 代码质量 | TypeScript strict + ESLint + Prettier | 随工具链安装 | 统一风格、提前发现 Hook/导入问题 |
 
-### 2.1 环境差异（必须先处理）
+### 2.1 环境现状（已解决）
 
-当前机器：`node v20.19.0`、`npm 10.8.2`。
+当前开发环境：`node v22.14.0`、`npm 10.9.2`，`engines` 要求 `>=22.14.0`。
 
 - Electron 45 的 npm 包要求 Node `>= 22.12`。
-- Vitest 5 也要求 Node `^22.12.0 || ^24.0.0 || >=26.0.0`。
-- 因此建议正式实现前安装 **Node 24 LTS**（至少 22.12+），并写入 `engines` 字段。
-- **退路**：如果环境不允许升级，只能改用 Electron 40 + Vitest 3 这一代旧组合。它不在当前 Electron 的主要支持窗口内，安全性、Chromium 版本和后续升级都更被动，不建议作为新项目起点。
-
-> 这是开始编码前唯一需要改动开发环境的事项，需要你确认。
+- Vitest 5 要求 Node `^22.12.0 || ^24.0.0 || >=26.0.0`；ESLint 10 要求 `^20.19.0 || ^22.13.0 || >=24`。Node 22.14.0 满足全部约束。
+- 长期仍建议升级到 **Node 24 LTS**；本轮已验证的组合为 Node 22.14.0 + Electron 45.8.2，M0 不需要再切换运行时。
+- **Electron 二进制安装**：Electron 45 的 npm 包不再通过自身 postinstall 自动下载二进制，因此根 `package.json` 增加了 `"postinstall": "install-electron"`。国内网络在安装前可设置 `ELECTRON_MIRROR` 指向可用镜像。
+- 原评审阶段的“降级到 Electron 40”退路不再需要。
 
 ### 2.2 关于“前后端分离”
 
@@ -172,6 +172,7 @@ interface Union {
 }
 
 type ChildRelationKind = 'biological' | 'adopted' | 'step' | 'foster'
+type ParentRole = 'father' | 'mother' | 'parent'
 
 interface ChildLink {
   id: string
@@ -179,6 +180,7 @@ interface ChildLink {
   unionId: string
   relation: ChildRelationKind
   parentIds?: string[]    // 缺省 = Union 的全部伴侣；继亲/单方收养可指定实际父母
+  parentRoles?: Record<string, ParentRole> // 表单选择的称谓；缺省按性别推断
   birthOrder?: number
   note?: string
   createdAt: string
@@ -192,6 +194,8 @@ interface ChildLink {
 - 一个人不能是 Union 中自己的伴侣，也不能是自己的父母或祖先（写入前检查祖先环）。
 - 同一个人可在多个 Union 中担任伴侣；一个人只作为子女出现在若干 `ChildLink` 中（亲生、收养等）。
 - 子女排行放在 `ChildLink` 上，而不是人物对象上。
+- M0 中每位人物最多一条亲生父母链接（`relation: 'biological'`）；收养/继亲链接可在后续版本增加。
+- 表单选择的“父亲/母亲”称谓保存在 `parentRoles`；未记录时按性别推断。
 - “父亲/母亲/配偶”是界面按关系推导的呈现，不是三列独立外键。
 - 设计上支持收养/继亲/过继；M0 界面可先只暴露亲生关系，但数据的表达方式不再需要推倒重来。
 
@@ -213,6 +217,7 @@ interface ChildLink {
 **首版方案**
 
 - 单一活动族谱一份 JSON 文档，保存在 `app.getPath('userData')/data/family-tree.json`。
+- 主进程把 `userData` 固定为 `%APPDATA%/Zongpu`（Windows），保证开发模式与安装包读写同一份数据；测试时用 `FAMILY_TREE_USER_DATA` 覆盖。
 - 同目录 `backups/` 保存最近 5 份成功保存的备份。
 - 顶层结构包含 `schemaVersion`、`meta`、`persons`、`unions`、`childLinks`。
 - 所有写操作由 `FamilyStore` 串行化，避免并发 IPC 写坏文件。
@@ -250,15 +255,15 @@ type IpcResult<T> =
   | { ok: false; error: { code: string; message: string } }
 ```
 
-**M0 计划通道**
+**M0 已实现通道**（所有通道统一返回 `IpcResult<T>` 信封；下表为成功时的 `data`）
 
 | 通道 | 作用 | 返回 |
 | --- | --- | --- |
-| `family:getSnapshot` | 读取当前族谱完整快照 | `FamilyBookDocument` |
-| `family:upsertPerson` | 新增或更新人物，并按其表单意图协调父母/配偶关系 | `{ document, personId }` |
-| `family:removePerson` | 移出人物并清理其关系 | `{ document }` |
-| `family:getDataInfo` | 获取数据目录与主文件名 | `{ directory, filePath }` |
-| `family:openDataFolder` | 在文件管理器中打开数据目录 | `void` |
+| `family:get-snapshot` | 读取当前族谱完整快照 | `FamilyBookDocument` |
+| `family:upsert-person` | 新增或更新人物，并按表单意图协调父母/配偶关系 | `{ document, personId }` |
+| `family:remove-person` | 移出人物并清理其关系 | `{ document }` |
+| `family:get-data-info` | 获取数据目录、主文件与备份目录 | `{ directory, filePath, backupDirectory }` |
+| `family:open-data-folder` | 在文件管理器中打开数据目录 | `null` |
 
 - 后续再增加备份、导入导出、恢复等通道；不要开一个“万能执行”或“写任意文件”的通道。
 - 主进程收到参数后必须重新做结构校验与领域校验；错误信息用中文、可操作，不返回堆栈。
@@ -284,7 +289,7 @@ type IpcResult<T> =
   - 选中人物、当前页面、弹窗状态在 `App` 集中管理。
   - 视图内部的搜索框、筛选状态留在组件内。
   - 后续出现撤销/重做、跨页编辑会话或复杂树交互时再评估 Zustand；M0 不引入全局状态库。
-- **窗口**：Windows 使用自定义标题栏 + 系统绘制窗口控制按钮（`titleBarStyle: 'hidden'` + `titleBarOverlay`）；macOS 保留 `hiddenInset` 安全区。最小窗口约 1180×760。
+- **窗口**：Windows 使用自定义标题栏 + 系统绘制窗口控制按钮（`titleBarStyle: 'hidden'` + `titleBarOverlay`）；macOS 保留 `hiddenInset` 安全区。首选项 1480×930，启动时按主屏可用工作区自动收敛（四周留 24px），最小 1120×680，避免在小屏/高缩放下窗口超出屏幕。
 - **字体**：M0 使用系统字体栈（宋体/思源宋体用于标题，系统中文无衬线用于正文）；导出打印前再评估随包携带开源字体子集，避免中文字体缺失。
 - **设计方向**：暖纸色底、墨绿主色、朱砂强调色；避免通用后台模板感。具体视觉由实现时统一在 tokens 中落地。
 
@@ -374,9 +379,11 @@ family-tree/
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm install` | 安装依赖，需 Node 24 LTS 环境 |
+| `npm install` | 安装依赖并下载 Electron 二进制；需 Node >=22.14（已验证 22.14.0，建议 24 LTS） |
 | `npm run dev` | 启动 Vite 开发服务器 + Electron 窗口（HMR） |
-| `npm run typecheck` | 检查 node 与 web 两套 TypeScript 配置 |
+| `npm run typecheck` | 检查 node、web、test 三套 TypeScript 配置 |
+| `npm test` | 运行领域、存储、布局单元测试 |
+| `npm run lint` | 运行 ESLint |
 | `npm run build` | 类型检查 + 构建 main/preload/renderer 到 `out/` |
 | `npm run smoke` | 构建并用隔离数据目录启动应用做冒烟测试 |
 | `npm run package` | 生成未安装的 Windows 目录版本 |
@@ -387,9 +394,11 @@ family-tree/
 - 通过 `FAMILY_TREE_USER_DATA` 环境变量覆盖数据目录；只在非 packaged 的开发和测试模式生效。
 - 测试不读写真实用户数据目录，每次使用临时目录。
 
-## 6. M0 实施顺序（确认后执行）
+## 6. M0 实施记录（2026-12-25 已完成）
 
-1. 安装/切换 Node 24 LTS，确认 `npm` 可用。
+以下步骤均已执行并通过验证，详细命令输出、截图与已知边界见 [03-development-guide.md](./03-development-guide.md)。
+
+1. 使用 Node 22.14.0 LTS（`engines >=22.14.0`）验证工具链；Electron 二进制由根 `postinstall` 下载。
 2. 初始化工程与 electron-vite 配置，启用 TypeScript strict、路径别名、ESLint/Prettier。
 3. 编写 `shared` 领域类型、校验、关系与世次规则，以及对应单元测试。
 4. 实现主进程 `FamilyStore`：加载、示例谱、原子写入、备份、损坏处理；接入带安全设置的 BrowserWindow 与 IPC。
@@ -405,7 +414,7 @@ family-tree/
 - 新增人物并关联父母/配偶成功；世次和关系双向正确；编辑与删除生效。
 - 关闭并重新启动后，刚才的修改仍在。
 - 数据损坏场景不会静默覆盖，界面有明确错误提示。
-- `npm run typecheck`、`npm run build`、`npm run smoke` 通过。
+- `npm run typecheck`、`npm run lint`、`npm test`、`npm run build`、`npm run smoke` 通过。
 - 无运行时网络请求；IPC 不暴露任意 Node 能力。
 
 ## 7. 备选方案与取舍
@@ -419,15 +428,32 @@ family-tree/
 | D3 / Cytoscape | 图形能力更强 | React Flow 的节点/边/交互模型更适合当前页面，且能自定义节点 | 需要重度图分析或数千节点同屏时 |
 | Tailwind CSS | 开发速度快 | 设计令牌和样式职责分散，团队/个人偏好未确认 | 可在 UI 设计稳定后评估 |
 
-## 8. 待确认的技术决策
+## 8. 技术决策结论
 
-| 编号 | 决策 | 建议 | 需要你确认什么 |
+> M0 已按以下结论实现；后续如调整，另行评审并记录。
+
+| 编号 | 决策 | 结论 | 说明 |
 | --- | --- | --- | --- |
-| TD-1 | Node/Electron 版本 | Node 24 LTS + Electron 45.8.2 | 是否允许安装/切换到 Node 24 LTS（当前环境为 Node 20.19.0）；若不允许，改用 Electron 40 旧方案 |
-| TD-2 | 关系模型 | Union + ChildLink | 是否接受从 M0 就用规范化关系模型，而不是简单外键 |
-| TD-3 | 存储 | JSON 文档 + 原子写入/备份 | 是否接受 M0 先用 JSON，SQLite 留到明确触发条件 |
-| TD-4 | 首轮范围 | 只做 M0 工程骨架，按需求文档 3.1 节验收 | 是否先交付可启动框架，再继续 M1 |
-| TD-5 | 测试 | Vitest + Playwright Electron 冒烟 | 是否接受在 M0 就接入这两类自动化测试 |
-| TD-6 | 多族谱 | M0 单族谱，数据层预留扩展 | 是否需要首版就支持多个族谱 |
+| TD-1 | Node/Electron 版本 | Electron 45.8.2 + Node 22.14.0 LTS | 已满足全部工具链要求；Node 24 LTS 作为后续升级目标，不阻塞 M0 |
+| TD-2 | 关系模型 | Union + ChildLink | 已从 M0 采用规范化关系模型，并加入 `parentRoles` |
+| TD-3 | 存储 | JSON 文档 + 原子写入/备份 | 已实现；SQLite 留到明确触发条件 |
+| TD-4 | 首轮范围 | M0 工程骨架 | 已按需求文档 3.1 节完成并验收 |
+| TD-5 | 测试 | Vitest + Playwright Electron 冒烟 | 已接入；覆盖领域、存储、布局、真实启动与持久化 |
+| TD-6 | 多族谱 | M0 单族谱，数据层预留扩展 | 保持单族谱；多族谱进入后续路线图 |
 
-> 版本号基于 2026-12-25 的 npm 查询结果；实现时以 `package-lock.json` 锁定，升级需单独评审。技术方案在实现过程中若发生变更，应同步更新本文件。
+> 版本号基于 2026-12-25 的 npm 查询结果；已由 `package-lock.json` 锁定。升级依赖需单独评审。
+
+## 9. M0 实际交付摘要
+
+- Electron 45 + React 19 + TypeScript 5.9 工程可安装、可开发启动、可构建，并带 electron-builder 配置与应用图标。
+- 共享领域层：人物、Union、ChildLink 模型，关系协调、世次推导、全量文档校验、示例谱（14 人 / 5 段婚姻 / 8 条亲子链接）。
+- 主进程：原子 JSON 写入、最近 5 份备份、损坏文件保留与阻塞错误页、串行写入队列、类型化 IPC 与安全基线。
+- 界面：世系图（自动布局、婚姻边/亲子边、选中高亮、适应画布、搜索聚焦）、人物档案侧栏、成员名录、搜索与世次/性别筛选、新增/编辑表单、移出确认。
+- 质量：33 个单元测试通过；Playwright Electron 冒烟覆盖新增、重启持久化、编辑、删除、搜索聚焦、亲属跳转、成员页定位人物、损坏数据错误页。
+- 与评审稿相比的新增实现细节：
+  - `ChildLink.parentRoles` 记录表单选择的父亲/母亲称谓；
+  - 因 Electron 45 不再内置 postinstall，根 `package.json` 增加 `"postinstall": "install-electron"`；
+  - 因受控节点不回写 `measured`，世系图以 `nodeLookup` 的内部尺寸/句柄测量完成度作为 fitView 就绪条件；
+  - `userData` 固定在 `%APPDATA%/Zongpu`，开发与安装包共用数据目录。
+- M0 打包情况：`npm run package` 已成功生成未签名的 Windows 目录版 `release/win-unpacked/宗谱.exe`；NSIS 安装包（`npm run dist`）、应用签名与自动更新尚未在 M0 验证，列入 M1。
+- 运行截图：[世系图](./screenshots/tree.png)、[成员名录](./screenshots/members.png)、[成员表单](./screenshots/member-form.png)。
