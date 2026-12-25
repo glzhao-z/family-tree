@@ -473,3 +473,120 @@ dialog.modal[open] {
     padding-bottom: 13px;
   }
 }
+
+/* ---------- family settings ---------- */
+
+.modal--settings {
+  width: min(720px, calc(100vw - 48px));
+}
+
+.family-settings {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 50px);
+  background: var(--surface);
+}
+
+.family-settings__intro {
+  margin: 4px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.family-settings__section {
+  padding: 4px 0 10px;
+}
+
+.family-settings__section + .family-settings__section {
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.family-settings__section .form-section__heading {
+  margin-top: 4px;
+}
+
+.family-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.family-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-soft);
+}
+
+.family-list__item.is-active {
+  border-color: rgba(194, 160, 101, 0.48);
+  background: #fbf4e8;
+}
+
+.family-list__main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.family-list__name {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.family-list__meta {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.family-list__item .btn {
+  flex: none;
+}
+
+.family-add-form {
+  padding: 2px 0 4px;
+}
+
+.family-add-form textarea {
+  min-height: 72px;
+}
+
+.family-add-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-top: 16px;
+}
+
+.family-add-form__hint {
+  color: var(--muted-2);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.family-settings .form-error {
+  margin: 4px 0 12px;
+}
+
+.family-settings .modal__footer {
+  justify-content: flex-end;
+}

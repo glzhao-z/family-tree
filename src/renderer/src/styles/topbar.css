@@ -31,10 +31,20 @@
 }
 
 .topbar__brand,
+.topbar__identity,
 .topbar__nav,
 .topbar__actions,
+.topbar__settings-button,
 .topbar-search {
   -webkit-app-region: no-drag;
+}
+
+.topbar__identity {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .topbar__brand {
@@ -89,6 +99,59 @@
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.topbar-family {
+  position: relative;
+  flex: none;
+  min-width: 0;
+}
+
+.topbar-family__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 200px;
+  height: 36px;
+  padding: 0 9px 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(246, 238, 223, 0.88);
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.topbar-family__trigger:hover,
+.topbar-family__trigger.is-open {
+  border-color: rgba(194, 160, 101, 0.38);
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff8ec;
+}
+
+.topbar-family__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-family__chevron {
+  flex: none;
+  opacity: 0.58;
+  transition: transform 0.2s ease;
+}
+
+.topbar-family__trigger.is-open .topbar-family__chevron {
+  transform: rotate(180deg);
+}
+
+.topbar__settings-button {
+  margin-left: 2px;
 }
 
 .topbar__nav {
@@ -374,6 +437,10 @@
     padding: 0 9px;
   }
 
+  .topbar-family__trigger {
+    max-width: 172px;
+  }
+
   .topbar-search {
     width: 196px;
   }
@@ -403,6 +470,10 @@
 
   .topbar__family {
     max-width: 104px;
+  }
+
+  .topbar-family__trigger {
+    max-width: 132px;
   }
 
   .topbar__add {

@@ -1,14 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, ChevronDown, Settings } from 'lucide-react'
+import type { FamilyBookSummary } from '@shared/types'
+import { FamilyMenuList } from './FamilyMenuList'
 
 interface GateCoverProps {
   familyName: string
+  books: FamilyBookSummary[]
+  activeBookId: string
+  onSwitchBook: (bookId: string) => Promise<void>
+  onOpenSettings: () => void
   onEnter: () => void
 }
 
-export function GateCover({ familyName, onEnter }: GateCoverProps) {
+export function GateCover({
+  familyName,
+  books,
+  activeBookId,
+  onSwitchBook,
+  onOpenSettings,
+  onEnter,
+}: GateCoverProps) {
   const [opening, setOpening] = useState(false)
+  const [plaqueMenuOpen, setPlaqueMenuOpen] = useState(false)
   const timerRef = useRef<number | null>(null)
+  const plaqueAnchorRef = useRef<HTMLDivElement>(null)
 
   useEffect(
     () => () => {
@@ -17,7 +32,28 @@ export function GateCover({ familyName, onEnter }: GateCoverProps) {
     [],
   )
 
+  useEffect(() => {
+    if (!plaqueMenuOpen) return
+    const handlePointerDown = (event: PointerEvent): void => {
+      if (!plaqueAnchorRef.current?.contains(event.target as Node)) setPlaqueMenuOpen(false)
+    }
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setPlaqueMenuOpen(false)
+    }
+    const handleResize = (): void => setPlaqueMenuOpen(false)
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('resize', handleResize)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('resize', handleResize)
+    }
+  }, [plaqueMenuOpen])
+
   const handleOpen = useCallback(() => {
+    setPlaqueMenuOpen(false)
     if (opening) return
     setOpening(true)
     const prefersReducedMotion =
@@ -27,14 +63,15 @@ export function GateCover({ familyName, onEnter }: GateCoverProps) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Enter' || event.repeat) return
+      if (event.key !== 'Enter' || event.repeat || plaqueMenuOpen) return
       if (event.target instanceof HTMLElement && event.target.closest('button')) return
+      if (document.querySelector('dialog[open]')) return
       event.preventDefault()
       handleOpen()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [handleOpen])
+  }, [handleOpen, plaqueMenuOpen])
 
   const nameLength = Array.from(familyName).length
   const nameClassName = nameLength > 9 ? ' is-very-long' : nameLength > 6 ? ' is-long' : ''
@@ -44,6 +81,27 @@ export function GateCover({ familyName, onEnter }: GateCoverProps) {
       className={`gate-cover${opening ? ' is-opening' : ''}`}
       aria-label={`${familyName}首页`}
     >
+      <h1 className="sr-only">{familyName}</h1>
+
+      <div className="gate-chrome" data-platform={window.familyApi.platform}>
+        <div className="gate-chrome__brand" aria-hidden="true">
+          <span className="seal-mark seal-mark--tiny">谱</span>
+          <span className="gate-chrome__app">宗谱</span>
+        </div>
+        <button
+          type="button"
+          className="gate-chrome__settings"
+          onClick={onOpenSettings}
+          disabled={opening}
+          title="添加或管理族系"
+          aria-label="族系设置"
+          data-testid="gate-settings-button"
+        >
+          <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
+          族系设置
+        </button>
+      </div>
+
       <div className="gate-cover__mist" aria-hidden="true" />
 
       <div className="gate-showcase">
@@ -208,10 +266,42 @@ export function GateCover({ familyName, onEnter }: GateCoverProps) {
           <div className="gate-step gate-step--one" aria-hidden="true" />
           <div className="gate-step gate-step--two" aria-hidden="true" />
 
-          <div className="gate-plaque">
-            <span className="gate-plaque__pin gate-plaque__pin--left" aria-hidden="true" />
-            <span className="gate-plaque__pin gate-plaque__pin--right" aria-hidden="true" />
-            <h1 className={`gate-plaque__name${nameClassName}`}>{familyName}</h1>
+          <div className="gate-plaque-anchor" ref={plaqueAnchorRef}>
+            <button
+              type="button"
+              className={`gate-plaque${plaqueMenuOpen ? ' is-open' : ''}`}
+              aria-haspopup="menu"
+              aria-expanded={plaqueMenuOpen}
+              aria-label={`切换族系，当前：${familyName}`}
+              title="点击匾额切换族系"
+              onClick={() => setPlaqueMenuOpen((current) => !current)}
+              disabled={opening}
+              data-testid="gate-plaque-switcher"
+            >
+              <span className="gate-plaque__pin gate-plaque__pin--left" aria-hidden="true" />
+              <span className="gate-plaque__pin gate-plaque__pin--right" aria-hidden="true" />
+              <span className="gate-plaque__content">
+                <span className={`gate-plaque__name${nameClassName}`}>{familyName}</span>
+                <ChevronDown
+                  size={16}
+                  strokeWidth={2}
+                  className="gate-plaque__chevron"
+                  aria-hidden="true"
+                />
+              </span>
+            </button>
+
+            {plaqueMenuOpen && (
+              <div className="family-menu family-menu--plaque" role="menu" aria-label="切换族系">
+                <FamilyMenuList
+                  books={books}
+                  activeBookId={activeBookId}
+                  onSwitchBook={onSwitchBook}
+                  onOpenSettings={onOpenSettings}
+                  onClose={() => setPlaqueMenuOpen(false)}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>

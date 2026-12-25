@@ -84,6 +84,26 @@ export interface FamilyBookDocument {
   childLinks: ChildLink[]
 }
 
+/** 本地族谱库文件：包含全部族系（FamilyBook）以及当前选中的族系。 */
+export interface FamilyLibraryDocument {
+  schemaVersion: 2
+  activeBookId: string
+  books: FamilyBookDocument[]
+}
+
+export interface FamilyBookSummary {
+  id: string
+  name: string
+  memberCount: number
+  updatedAt: string
+}
+
+export interface CreateFamilyBookInput {
+  name: string
+  founderName?: string
+  description?: string
+}
+
 export interface PersonProfileInput {
   name: string
   courtesyName?: string

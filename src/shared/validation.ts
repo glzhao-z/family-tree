@@ -348,6 +348,46 @@ function hasBiologicalCycle(parentMap: Map<string, string[]>): boolean {
   return false
 }
 
+export function validateLibrary(raw: unknown): string[] {
+  if (!isRecord(raw)) return ['族谱库数据文件顶层必须是对象。']
+
+  const errors: string[] = []
+  if (raw.schemaVersion !== 2) errors.push('族谱库 schemaVersion 必须为 2。')
+  if (!isNonEmptyString(raw.activeBookId)) errors.push('activeBookId 必须是非空字符串。')
+
+  if (!Array.isArray(raw.books) || raw.books.length === 0) {
+    errors.push('books 必须是非空数组。')
+    return errors
+  }
+
+  const bookIds = new Set<string>()
+  const bookNames = new Set<string>()
+
+  raw.books.forEach((book, index) => {
+    const prefix = `第 ${index + 1} 个族谱`
+    const bookErrors = validateDocument(book)
+    errors.push(...bookErrors.map((message) => `${prefix}：${message}`))
+
+    if (!isRecord(book) || !isRecord(book.meta)) return
+    const { id, name } = book.meta
+    if (isNonEmptyString(id)) {
+      if (bookIds.has(id)) errors.push(`族谱 id 重复：${id}`)
+      bookIds.add(id)
+    }
+    if (isNonEmptyString(name)) {
+      const normalizedName = name.trim().toLocaleLowerCase('zh-CN')
+      if (bookNames.has(normalizedName)) errors.push(`族系名称重复：${name.trim()}`)
+      bookNames.add(normalizedName)
+    }
+  })
+
+  if (isNonEmptyString(raw.activeBookId) && !bookIds.has(raw.activeBookId)) {
+    errors.push('activeBookId 指向了不存在的族谱。')
+  }
+
+  return errors
+}
+
 export function isValidDate(value: unknown): value is PartialDate {
   return validatePartialDateValue(value) === null
 }

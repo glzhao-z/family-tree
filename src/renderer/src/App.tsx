@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { deriveGenerations } from '@shared/generations'
+import type { FamilyLibrarySnapshot } from '@shared/ipc'
 import { findPerson, getChildrenEntries, getParentEntries, getSpouseIds } from '@shared/relations'
-import type { FamilyBookDocument, PersonEditorInput } from '@shared/types'
+import type {
+  CreateFamilyBookInput,
+  FamilyBookDocument,
+  FamilyBookSummary,
+  PersonEditorInput,
+} from '@shared/types'
 import { ConfirmDialog } from '@renderer/components/ConfirmDialog'
+import { FamilySettingsModal } from '@renderer/components/FamilySettingsModal'
 import { GateCover } from '@renderer/components/GateCover'
 import { MemberFormModal } from '@renderer/components/MemberFormModal'
 import {
@@ -22,6 +29,7 @@ type MemberFormState = { mode: 'create' } | { mode: 'edit'; personId: string }
 
 export function App() {
   const [tree, setTree] = useState<FamilyBookDocument | null>(null)
+  const [books, setBooks] = useState<FamilyBookSummary[]>([])
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [startupError, setStartupError] = useState<string | null>(null)
   const [isHome, setIsHome] = useState(true)
@@ -31,6 +39,7 @@ export function App() {
   const [focusRequest, setFocusRequest] = useState<TreeFocusRequest | null>(null)
   const [formState, setFormState] = useState<MemberFormState | null>(null)
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
 
@@ -46,32 +55,58 @@ export function App() {
     }, 3200)
   }, [])
 
-  const applyLoadedSnapshot = useCallback((snapshot: FamilyBookDocument) => {
-    setTree(snapshot)
-    setSelectedId(snapshot.meta.founderId ?? snapshot.persons[0]?.id ?? null)
-    setIsHome(true)
-    setView('tree')
+  const syncBookSummary = useCallback((document: FamilyBookDocument) => {
+    setBooks((current) =>
+      current.map((book) =>
+        book.id === document.meta.id
+          ? {
+              ...book,
+              name: document.meta.name,
+              memberCount: document.persons.length,
+              updatedAt: document.meta.updatedAt,
+            }
+          : book,
+      ),
+    )
+  }, [])
+
+  const applyLibrarySnapshot = useCallback((snapshot: FamilyLibrarySnapshot) => {
+    setTree(snapshot.document)
+    setBooks(snapshot.books)
+    setSelectedId(snapshot.document.meta.founderId ?? snapshot.document.persons[0]?.id ?? null)
     setSearchQuery('')
     setFocusRequest(null)
-    setStartupError(null)
-    setLoadState('ready')
+    setFormState(null)
+    setDeleteTargetId(null)
   }, [])
+
+  const applyLoadedLibrary = useCallback(
+    (snapshot: FamilyLibrarySnapshot) => {
+      applyLibrarySnapshot(snapshot)
+      setView('tree')
+      setIsHome(true)
+      setStartupError(null)
+      setLoadState('ready')
+    },
+    [applyLibrarySnapshot],
+  )
 
   const applyLoadError = useCallback((error: unknown) => {
     setTree(null)
+    setBooks([])
     setStartupError(toErrorMessage(error))
     setLoadState('error')
   }, [])
 
-  const loadSnapshot = useCallback(() => {
-    unwrap(window.familyApi.getSnapshot()).then(applyLoadedSnapshot, applyLoadError)
-  }, [applyLoadError, applyLoadedSnapshot])
+  const loadLibrary = useCallback(() => {
+    unwrap(window.familyApi.getLibrary()).then(applyLoadedLibrary, applyLoadError)
+  }, [applyLoadError, applyLoadedLibrary])
 
   useEffect(() => {
     let active = true
-    unwrap(window.familyApi.getSnapshot()).then(
+    unwrap(window.familyApi.getLibrary()).then(
       (snapshot) => {
-        if (active) applyLoadedSnapshot(snapshot)
+        if (active) applyLoadedLibrary(snapshot)
       },
       (error: unknown) => {
         if (active) applyLoadError(error)
@@ -80,13 +115,13 @@ export function App() {
     return () => {
       active = false
     }
-  }, [applyLoadError, applyLoadedSnapshot])
+  }, [applyLoadError, applyLoadedLibrary])
 
   const handleRetry = useCallback(() => {
     setLoadState('loading')
     setStartupError(null)
-    loadSnapshot()
-  }, [loadSnapshot])
+    loadLibrary()
+  }, [loadLibrary])
 
   useEffect(() => {
     document.title = tree?.meta.name ? `${tree.meta.name} · 宗谱` : '宗谱 · 族谱'
@@ -149,6 +184,25 @@ export function App() {
     setFocusRequest({ personId, token: focusSequence.current })
   }, [])
 
+  const handleSwitchBook = useCallback(
+    async (bookId: string): Promise<void> => {
+      if (!tree || bookId === tree.meta.id) return
+      const snapshot = await unwrap(window.familyApi.switchBook(bookId))
+      applyLibrarySnapshot(snapshot)
+      pushToast(`已切换到「${snapshot.document.meta.name}」`)
+    },
+    [applyLibrarySnapshot, pushToast, tree],
+  )
+
+  const handleCreateBook = useCallback(
+    async (input: CreateFamilyBookInput): Promise<void> => {
+      const snapshot = await unwrap(window.familyApi.createBook(input))
+      applyLibrarySnapshot(snapshot)
+      pushToast(`已添加族系「${snapshot.document.meta.name}」`)
+    },
+    [applyLibrarySnapshot, pushToast],
+  )
+
   const handleOpenDataFolder = useCallback(async (): Promise<void> => {
     await unwrap(window.familyApi.openDataFolder())
   }, [])
@@ -159,6 +213,8 @@ export function App() {
     })
   }, [handleOpenDataFolder, pushToast])
 
+  const openSettings = useCallback(() => setSettingsOpen(true), [])
+  const closeSettings = useCallback(() => setSettingsOpen(false), [])
   const openCreateForm = useCallback(() => setFormState({ mode: 'create' }), [])
   const openEditForm = useCallback((personId: string) => {
     setFormState({ mode: 'edit', personId })
@@ -176,11 +232,13 @@ export function App() {
           window.familyApi.upsertPerson({ ...input, personId: formState.personId }),
         )
         setTree(result.document)
+        syncBookSummary(result.document)
         setSelectedId(result.personId)
         pushToast('人物档案已更新')
       } else {
         const result = await unwrap(window.familyApi.upsertPerson(input))
         setTree(result.document)
+        syncBookSummary(result.document)
         setSelectedId(result.personId)
         pushToast('新成员已录入族谱')
       }
@@ -197,6 +255,7 @@ export function App() {
     try {
       const result = await unwrap(window.familyApi.removePerson(targetId))
       setTree(result.document)
+      syncBookSummary(result.document)
       setSelectedId((current) =>
         current === targetId
           ? (result.document.meta.founderId ?? result.document.persons[0]?.id ?? null)
@@ -253,60 +312,73 @@ export function App() {
   }
 
   const familyName = tree.meta.name || '未命名族谱'
-  const activeSection: TopBarSection = isHome ? 'home' : view
-  const statusLabel = isHome ? '谱牒已备' : saving ? '正在保存…' : '已保存至本机'
-  const statusTone = !isHome && saving ? 'busy' : 'ok'
+  const activeBookId = tree.meta.id
+  const statusLabel = saving ? '正在保存…' : '已保存至本机'
+  const statusTone = saving ? 'busy' : 'ok'
 
   return (
     <div className="app">
-      <TopBar
-        mode="ready"
-        familyName={familyName}
-        statusLabel={statusLabel}
-        statusTone={statusTone}
-        activeSection={activeSection}
-        memberCount={tree.persons.length}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        persons={tree.persons}
-        generations={generations}
-        onSearchChoose={handleSearchChoose}
-        onNavigate={handleNavigate}
-        onAddPerson={openCreateForm}
-        onOpenDataFolder={handleOpenDataFolderAction}
-      />
-
       {isHome ? (
-        <GateCover familyName={familyName} onEnter={handleEnterFromGate} />
+        <GateCover
+          familyName={familyName}
+          books={books}
+          activeBookId={activeBookId}
+          onSwitchBook={handleSwitchBook}
+          onOpenSettings={openSettings}
+          onEnter={handleEnterFromGate}
+        />
       ) : (
-        <div className="workspace">
-          <main className="main">
-            {view === 'tree' ? (
-              <TreePage
-                document={tree}
-                generations={generations}
-                selectedId={selectedId}
-                focusRequest={focusRequest}
-                onFocusHandled={handleFocusHandled}
-                onSelectPerson={handleSelectPerson}
-                onAddPerson={openCreateForm}
-                onEditPerson={openEditForm}
-                onDeletePerson={openDeleteDialog}
-              />
-            ) : (
-              <MembersPage
-                document={tree}
-                generations={generations}
-                searchQuery={searchQuery}
-                onClearSearch={handleClearSearch}
-                onAddPerson={openCreateForm}
-                onEditPerson={openEditForm}
-                onDeletePerson={openDeleteDialog}
-                onViewInTree={handleViewInTree}
-              />
-            )}
-          </main>
-        </div>
+        <>
+          <TopBar
+            mode="ready"
+            statusLabel={statusLabel}
+            statusTone={statusTone}
+            activeSection={view}
+            memberCount={tree.persons.length}
+            books={books}
+            activeBookId={activeBookId}
+            onSwitchBook={handleSwitchBook}
+            onOpenSettings={openSettings}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            persons={tree.persons}
+            generations={generations}
+            onSearchChoose={handleSearchChoose}
+            onNavigate={handleNavigate}
+            onAddPerson={openCreateForm}
+            onOpenDataFolder={handleOpenDataFolderAction}
+          />
+          <div className="workspace">
+            <main className="main">
+              {view === 'tree' ? (
+                <TreePage
+                  key={activeBookId}
+                  document={tree}
+                  generations={generations}
+                  selectedId={selectedId}
+                  focusRequest={focusRequest}
+                  onFocusHandled={handleFocusHandled}
+                  onSelectPerson={handleSelectPerson}
+                  onAddPerson={openCreateForm}
+                  onEditPerson={openEditForm}
+                  onDeletePerson={openDeleteDialog}
+                />
+              ) : (
+                <MembersPage
+                  key={activeBookId}
+                  document={tree}
+                  generations={generations}
+                  searchQuery={searchQuery}
+                  onClearSearch={handleClearSearch}
+                  onAddPerson={openCreateForm}
+                  onEditPerson={openEditForm}
+                  onDeletePerson={openDeleteDialog}
+                  onViewInTree={handleViewInTree}
+                />
+              )}
+            </main>
+          </div>
+        </>
       )}
 
       <ToastViewport messages={toasts} />
@@ -331,6 +403,16 @@ export function App() {
           confirmLabel="移出族谱"
           onConfirm={handleDeleteConfirm}
           onClose={() => setDeleteTargetId(null)}
+        />
+      )}
+
+      {settingsOpen && (
+        <FamilySettingsModal
+          activeBookId={activeBookId}
+          books={books}
+          onClose={closeSettings}
+          onSwitchBook={handleSwitchBook}
+          onCreateBook={handleCreateBook}
         />
       )}
     </div>

@@ -53,11 +53,23 @@ try {
   let window = await prepareWindow(activeApp)
 
   assert.equal(await window.locator('.gate-plaque__name').innerText(), '陈氏宗谱')
-  assert.equal(await window.getByTestId('topbar-home-tab').getAttribute('aria-current'), 'page')
+  assert.equal(await window.locator('.topbar').count(), 0)
+  assert.equal(await window.getByTestId('gate-settings-button').count(), 1)
   assert.equal(await window.getByTestId('add-member-button').count(), 0)
+  const gateFillsWindow = await window.evaluate(() => {
+    const cover = document.querySelector('.gate-cover')?.getBoundingClientRect()
+    return Boolean(
+      cover &&
+      Math.abs(cover.width - window.innerWidth) <= 2 &&
+      Math.abs(cover.height - window.innerHeight) <= 2,
+    )
+  })
+  assert.equal(gateFillsWindow, true)
   await window.waitForTimeout(900)
   await window.screenshot({ path: join(artifactsDir, 'smoke-home.png') })
-  console.log('[smoke] gate home loaded as the startup cover with the current family name')
+  console.log(
+    '[smoke] full-screen gate home loaded with the current family name and settings entry',
+  )
 
   await enterGateByKeyboard(window)
 
@@ -65,6 +77,7 @@ try {
   assert.match(title, /陈氏宗谱 · 宗谱/)
   assert.equal(await window.getByTestId('topbar-tree-tab').getAttribute('aria-current'), 'page')
   assert.equal(await window.getByTestId('add-member-button').count(), 1)
+  assert.equal(await window.getByTestId('open-family-settings-button').count(), 1)
   assert.equal(await window.locator('.person-node').count(), 14)
   assert.equal(await window.locator('.person-node.is-selected').count(), 1)
   assert.equal(await window.locator('.profile__name').innerText(), '陈守仁')
@@ -113,6 +126,7 @@ try {
   activeApp = await launchApp()
   window = await prepareWindow(activeApp)
   assert.equal(await window.locator('.gate-plaque__name').innerText(), '陈氏宗谱')
+  assert.equal(await window.locator('.topbar').count(), 0)
   await enterGateByDoor(window)
   await window.waitForFunction(() => document.querySelectorAll('.person-node').length === 15)
   console.log('[smoke] relaunched, opened the gate by clicking its door, and found 15 members')
@@ -173,18 +187,84 @@ try {
   assert.equal(await window.getByText('陈知远', { exact: true }).count(), 0)
   console.log('[smoke] removed the new member and restored 14 members')
 
-  // 首页可随时返回，也可用顶部导航直接进入工作区
+  // 返回全屏大门，打开顶部族系设置，添加并切换到赵氏宗谱
   await window.getByTestId('topbar-home-tab').click()
   await window.waitForSelector('.gate-cover')
+  await window.waitForSelector('.topbar', { state: 'detached' })
   assert.equal(await window.locator('.gate-plaque__name').innerText(), '陈氏宗谱')
   assert.equal(await window.getByTestId('add-member-button').count(), 0)
+
+  await window.getByTestId('gate-settings-button').click()
+  await window.waitForSelector('dialog.modal--settings[open]')
+  await window.getByTestId('family-name-input').fill('赵氏宗谱')
+  await window.getByTestId('family-founder-input').fill('赵明德')
+  await window.getByTestId('create-family-button').click()
+  await window.waitForSelector('dialog.modal--settings', { state: 'detached' })
+  await window.waitForFunction(
+    () => document.querySelector('.gate-plaque__name')?.textContent === '赵氏宗谱',
+  )
+  await window.waitForTimeout(400)
+
+  await window.getByTestId('gate-plaque-switcher').click()
+  await window.waitForSelector('.family-menu--plaque')
+  assert.equal(await window.locator('.family-menu--plaque [role="menuitemradio"]').count(), 2)
+  await window.getByRole('menuitemradio', { name: /陈氏宗谱/ }).click()
+  await window.waitForFunction(
+    () => document.querySelector('.gate-plaque__name')?.textContent === '陈氏宗谱',
+  )
+  await window.waitForSelector('.family-menu--plaque', { state: 'detached' })
+  await window.getByTestId('gate-plaque-switcher').click()
+  await window.getByRole('menuitemradio', { name: /赵氏宗谱/ }).click()
+  await window.waitForFunction(
+    () => document.querySelector('.gate-plaque__name')?.textContent === '赵氏宗谱',
+  )
+  await window.waitForSelector('.family-menu--plaque', { state: 'detached' })
+  console.log(
+    '[smoke] created 赵氏宗谱 from the gate settings and switched families from the plaque',
+  )
+
+  // 进入赵氏工作区（保留此前所在的成员名录），切到世系图后再测试族系切换
+  await window.getByTestId('gate-door-left').click()
+  await window.waitForSelector('.topbar', { timeout: 20000 })
   await window.getByTestId('topbar-tree-tab').click()
-  await window.waitForSelector('.person-node')
-  assert.equal(await window.getByTestId('topbar-tree-tab').getAttribute('aria-current'), 'page')
-  console.log('[smoke] returned to the gate home from the workspace and re-entered via top-bar nav')
+  await window.waitForFunction(() => document.querySelectorAll('.person-node').length === 1)
+  assert.equal(await window.locator('.profile__name').innerText(), '赵明德')
+
+  await window.getByTestId('family-switcher-button').click()
+  await window.waitForSelector('.family-menu--topbar')
+  await window.getByRole('menuitemradio', { name: /陈氏宗谱/ }).click()
+  await window.waitForFunction(() => document.querySelectorAll('.person-node').length === 14)
+  assert.equal(await window.locator('.topbar-family__name').innerText(), '陈氏宗谱')
+
+  await window.getByTestId('family-switcher-button').click()
+  await window.waitForSelector('.family-menu--topbar')
+  await window.getByRole('menuitemradio', { name: /赵氏宗谱/ }).click()
+  await window.waitForFunction(() => document.querySelectorAll('.person-node').length === 1)
+  assert.equal(await window.locator('.topbar-family__name').innerText(), '赵氏宗谱')
+  console.log('[smoke] switched between 陈氏宗谱 and 赵氏宗谱 from the top-bar family switcher')
+
+  await window.getByTestId('topbar-home-tab').click()
+  await window.waitForSelector('.gate-cover')
+  await window.waitForSelector('.topbar', { state: 'detached' })
+  assert.equal(await window.locator('.gate-plaque__name').innerText(), '赵氏宗谱')
+  await window.waitForTimeout(500)
+  await window.screenshot({ path: join(artifactsDir, 'smoke-home-zhao.png') })
 
   await activeApp.close()
   activeApp = null
+
+  // 重启后当前族系和族谱库仍然保留
+  activeApp = await launchApp()
+  window = await prepareWindow(activeApp)
+  assert.equal(await window.locator('.gate-plaque__name').innerText(), '赵氏宗谱')
+  assert.equal(await window.locator('.topbar').count(), 0)
+  await window.getByTestId('gate-plaque-switcher').click()
+  await window.waitForSelector('.family-menu--plaque')
+  assert.equal(await window.locator('.family-menu--plaque [role="menuitemradio"]').count(), 2)
+  await window.keyboard.press('Escape')
+  await activeApp.close()
+  activeApp = null
+  console.log('[smoke] relaunched and confirmed both family books and the active family persisted')
 
   // 损坏的数据文件：应用应给出阻塞错误页，不显示大门，且不能覆盖原文件
   const corruptDir = await mkdtemp(join(tmpdir(), 'zongpu-corrupt-'))
@@ -215,7 +295,7 @@ try {
 
   assert.deepEqual(rendererErrors, [], `Unexpected renderer errors:\n${rendererErrors.join('\n')}`)
   console.log(
-    '[smoke] PASS — gate home, top-bar navigation, data persistence, and error handling verified',
+    '[smoke] PASS — full-screen gate, top-bar navigation, family switching and persistence, and error handling verified',
   )
   await rm(dataDir, { recursive: true, force: true })
 } catch (error) {

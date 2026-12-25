@@ -1,12 +1,25 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { IPC_CHANNELS, type FamilyApi } from '../shared/ipc'
-import type { FamilyBookDocument, PersonEditorInput } from '../shared/types'
-import type { DataInfo, IpcResult, RemovePersonResult, UpsertPersonResult } from '../shared/ipc'
+import {
+  IPC_CHANNELS,
+  type DataInfo,
+  type FamilyApi,
+  type FamilyLibrarySnapshot,
+  type IpcResult,
+  type RemovePersonResult,
+  type UpsertPersonResult,
+} from '../shared/ipc'
+import type { CreateFamilyBookInput, PersonEditorInput } from '../shared/types'
 
 const api: FamilyApi = {
   platform: process.platform,
-  getSnapshot: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.getSnapshot) as Promise<IpcResult<FamilyBookDocument>>,
+  getLibrary: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.getLibrary) as Promise<IpcResult<FamilyLibrarySnapshot>>,
+  switchBook: (bookId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.switchBook, bookId) as Promise<
+      IpcResult<FamilyLibrarySnapshot>
+    >,
+  createBook: (input: CreateFamilyBookInput) =>
+    ipcRenderer.invoke(IPC_CHANNELS.createBook, input) as Promise<IpcResult<FamilyLibrarySnapshot>>,
   upsertPerson: (input: PersonEditorInput) =>
     ipcRenderer.invoke(IPC_CHANNELS.upsertPerson, input) as Promise<IpcResult<UpsertPersonResult>>,
   removePerson: (personId: string) =>

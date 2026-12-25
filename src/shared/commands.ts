@@ -4,6 +4,7 @@ import { deriveGenerations, pickFounderFallback } from './generations'
 import { findPerson } from './relations'
 import type {
   ChildLink,
+  CreateFamilyBookInput,
   FamilyBookDocument,
   Gender,
   LifeStatus,
@@ -96,6 +97,14 @@ function normalizeName(value: unknown): string {
   const text = value.trim()
   if (!text) throw new AppError('VALIDATION_ERROR', '请填写姓名。')
   if (text.length > 40) throw new AppError('VALIDATION_ERROR', '姓名不能超过 40 个字符。')
+  return text
+}
+
+function normalizeFamilyBookName(value: unknown): string {
+  if (typeof value !== 'string') throw new AppError('INVALID_REQUEST', '族系名称必须是文本。')
+  const text = value.trim()
+  if (!text) throw new AppError('VALIDATION_ERROR', '请填写族系名称。')
+  if (text.length > 40) throw new AppError('VALIDATION_ERROR', '族系名称不能超过 40 个字符。')
   return text
 }
 
@@ -566,4 +575,44 @@ export function removePerson(
 
   assertDocumentValid(next)
   return { document: next }
+}
+
+export function createFamilyBook(
+  input: CreateFamilyBookInput,
+  options: CommandOptions = {},
+): FamilyBookDocument {
+  const raw = ensureRecord(input, '族系信息')
+  const now = options.now ?? new Date().toISOString()
+  const name = normalizeFamilyBookName(raw.name)
+  const description = normalizeOptionalText(raw.description, '族系简介', 400)
+  const founderName = normalizeOptionalText(raw.founderName, '始祖姓名', 40)
+
+  let document: FamilyBookDocument = {
+    schemaVersion: 1,
+    meta: {
+      id: createId('book'),
+      name,
+      ...(description ? { description } : {}),
+      founderId: null,
+      createdAt: now,
+      updatedAt: now,
+    },
+    persons: [],
+    unions: [],
+    childLinks: [],
+  }
+
+  if (founderName) {
+    document = upsertPerson(
+      document,
+      {
+        profile: { name: founderName, gender: 'unknown', lifeStatus: 'unknown' },
+        spouseIds: [],
+      },
+      { now },
+    ).document
+  }
+
+  assertDocumentValid(document)
+  return document
 }

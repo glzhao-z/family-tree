@@ -4,11 +4,12 @@ import { pathToFileURL } from 'node:url'
 import { AppError, isAppError } from '@shared/errors'
 import {
   IPC_CHANNELS,
+  type FamilyLibrarySnapshot,
   type IpcResult,
   type RemovePersonResult,
   type UpsertPersonResult,
 } from '@shared/ipc'
-import type { FamilyBookDocument, PersonEditorInput } from '@shared/types'
+import type { CreateFamilyBookInput, PersonEditorInput } from '@shared/types'
 import type { FamilyStore } from './store/familyStore'
 
 function failure(code: string, message: string): IpcResult<never> {
@@ -60,9 +61,24 @@ async function invoke<T>(
 }
 
 export function registerIpcHandlers(store: FamilyStore, devServerUrl: string | undefined): void {
-  ipcMain.handle(IPC_CHANNELS.getSnapshot, (event) =>
-    invoke<FamilyBookDocument>(event, devServerUrl, IPC_CHANNELS.getSnapshot, () =>
-      store.getSnapshot(),
+  ipcMain.handle(IPC_CHANNELS.getLibrary, (event) =>
+    invoke<FamilyLibrarySnapshot>(event, devServerUrl, IPC_CHANNELS.getLibrary, () =>
+      store.getLibrary(),
+    ),
+  )
+
+  ipcMain.handle(IPC_CHANNELS.switchBook, (event, rawBookId: unknown) =>
+    invoke<FamilyLibrarySnapshot>(event, devServerUrl, IPC_CHANNELS.switchBook, () => {
+      if (typeof rawBookId !== 'string' || rawBookId.trim().length === 0) {
+        throw new AppError('INVALID_REQUEST', '族系 id 格式不正确。')
+      }
+      return store.switchBook(rawBookId.trim())
+    }),
+  )
+
+  ipcMain.handle(IPC_CHANNELS.createBook, (event, rawInput: unknown) =>
+    invoke<FamilyLibrarySnapshot>(event, devServerUrl, IPC_CHANNELS.createBook, () =>
+      store.createBook(rawInput as CreateFamilyBookInput),
     ),
   )
 

@@ -2,9 +2,10 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createDemoDocument } from '@shared/demo'
 import { AppError } from '@shared/errors'
-import type { FamilyBookDocument, PersonProfileInput } from '@shared/types'
-import { validateDocument } from '@shared/validation'
+import type { FamilyLibraryDocument, PersonProfileInput } from '@shared/types'
+import { validateDocument, validateLibrary } from '@shared/validation'
 import { FamilyStore } from './familyStore'
 
 const FIXED_NOW = '2026-01-01T00:00:00.000Z'
@@ -32,8 +33,8 @@ function sampleProfile(
   }
 }
 
-async function readDoc(filePath: string): Promise<FamilyBookDocument> {
-  return JSON.parse(await readFile(filePath, 'utf8')) as FamilyBookDocument
+async function readLibrary(filePath: string): Promise<FamilyLibraryDocument> {
+  return JSON.parse(await readFile(filePath, 'utf8')) as FamilyLibraryDocument
 }
 
 describe('FamilyStore', () => {
@@ -48,10 +49,33 @@ describe('FamilyStore', () => {
     const doc = await store.getSnapshot()
     expect(doc.persons).toHaveLength(14)
     expect(validateDocument(doc)).toEqual([])
-    expect(validateDocument(await readDoc(info.filePath))).toEqual([])
+    const library = await readLibrary(info.filePath)
+    expect(validateLibrary(library)).toEqual([])
+    expect(library.books).toHaveLength(1)
+    expect(library.activeBookId).toBe(doc.meta.id)
     const files = await readdir(dir)
     expect(files).toContain('family-tree.json')
     expect(files).toContain('backups')
+  })
+
+  it('旧版单族谱文件首次加载时迁移为族谱库并保留备份', async () => {
+    const dir = await makeTempDir()
+    const legacy = createDemoDocument(FIXED_NOW)
+    const filePath = join(dir, 'family-tree.json')
+    await writeFile(filePath, `${JSON.stringify(legacy, null, 2)}\n`, 'utf8')
+
+    const store = new FamilyStore(dir, { now: () => FIXED_NOW })
+    await store.init()
+
+    expect(store.getFatalError()).toBeNull()
+    const library = await readLibrary(filePath)
+    expect(validateLibrary(library)).toEqual([])
+    expect(library.schemaVersion).toBe(2)
+    expect(library.activeBookId).toBe(legacy.meta.id)
+    expect(library.books).toHaveLength(1)
+    expect((await store.getSnapshot()).meta.name).toBe('陈氏宗谱')
+    const backups = await readdir(join(dir, 'backups'))
+    expect(backups.length).toBeGreaterThanOrEqual(1)
   })
 
   it('新增、修改、移出都会落盘，重新打开后数据仍存在', async () => {
@@ -96,6 +120,96 @@ describe('FamilyStore', () => {
     const reopenedAgain = new FamilyStore(dir, { now: () => FIXED_NOW })
     await reopenedAgain.init()
     expect((await reopenedAgain.getSnapshot()).persons).toHaveLength(14)
+  })
+
+  it('可创建并切换族系，重启后族谱库状态保留', async () => {
+    const dir = await makeTempDir()
+    const store = new FamilyStore(dir, { now: () => FIXED_NOW })
+    await store.init()
+    const initial = await store.getLibrary()
+    expect(initial.books).toHaveLength(1)
+
+    const created = await store.createBook({
+      name: '赵氏宗谱',
+      founderName: '赵明德',
+      description: '赵氏支谱',
+    })
+    expect(created.books).toHaveLength(2)
+    expect(created.activeBookId).not.toBe(initial.activeBookId)
+    expect(created.document.meta.name).toBe('赵氏宗谱')
+    expect(created.document.persons).toHaveLength(1)
+    expect(created.document.persons[0]?.name).toBe('赵明德')
+    expect(created.document.meta.founderId).toBe(created.document.persons[0]?.id ?? null)
+    expect(created.books.find((book) => book.id === created.activeBookId)?.memberCount).toBe(1)
+    expect(validateDocument(created.document)).toEqual([])
+    expect(validateLibrary(await readLibrary(join(dir, 'family-tree.json')))).toEqual([])
+
+    const reopened = new FamilyStore(dir, { now: () => FIXED_NOW })
+    await reopened.init()
+    const reopenedLibrary = await reopened.getLibrary()
+    expect(reopenedLibrary.books).toHaveLength(2)
+    expect(reopenedLibrary.activeBookId).toBe(created.activeBookId)
+    expect((await reopened.getSnapshot()).meta.name).toBe('赵氏宗谱')
+
+    const switched = await reopened.switchBook(initial.activeBookId)
+    expect(switched.activeBookId).toBe(initial.activeBookId)
+    expect(switched.document.persons).toHaveLength(14)
+
+    const reopenedAgain = new FamilyStore(dir, { now: () => FIXED_NOW })
+    await reopenedAgain.init()
+    expect((await reopenedAgain.getLibrary()).activeBookId).toBe(initial.activeBookId)
+  })
+
+  it('新建空族系后，第一位成员成为始祖且成员统计更新', async () => {
+    const dir = await makeTempDir()
+    const store = new FamilyStore(dir, { now: () => FIXED_NOW })
+    await store.init()
+
+    const created = await store.createBook({ name: '钱氏宗谱' })
+    expect(created.document.persons).toHaveLength(0)
+    expect(created.document.meta.founderId).toBeNull()
+
+    const createdPerson = await store.upsertPerson({
+      profile: sampleProfile('钱启明'),
+      parentIds: { fatherId: null, motherId: null },
+      spouseIds: [],
+    })
+    expect(createdPerson.document.persons).toHaveLength(1)
+    expect(createdPerson.document.meta.founderId).toBe(createdPerson.personId)
+    const library = await store.getLibrary()
+    expect(library.books.find((book) => book.id === created.activeBookId)?.memberCount).toBe(1)
+  })
+
+  it('拒绝重复族系名称、空名称和不存在的族系，且不写入脏数据', async () => {
+    const dir = await makeTempDir()
+    const store = new FamilyStore(dir, { now: () => FIXED_NOW })
+    await store.init()
+
+    await expect(store.createBook({ name: ' 陈氏宗谱 ' })).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    })
+    await expect(store.createBook({ name: '   ' })).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    })
+    await expect(store.switchBook('missing-book')).rejects.toMatchObject({ code: 'NOT_FOUND' })
+
+    const library = await store.getLibrary()
+    expect(library.books).toHaveLength(1)
+    expect(library.activeBookId).toBe('book-chen')
+  })
+
+  it('损坏的族谱库结构不会被覆盖', async () => {
+    const dir = await makeTempDir()
+    const filePath = join(dir, 'family-tree.json')
+    const invalid = { schemaVersion: 2, activeBookId: 'missing', books: [] }
+    await writeFile(filePath, JSON.stringify(invalid), 'utf8')
+
+    const store = new FamilyStore(dir, { now: () => FIXED_NOW })
+    await store.init()
+
+    expect(store.getFatalError()?.code).toBe('DATA_CORRUPT')
+    expect(JSON.parse(await readFile(filePath, 'utf8'))).toEqual(invalid)
+    await expect(store.getLibrary()).rejects.toMatchObject({ code: 'DATA_CORRUPT' })
   })
 
   it('并发写入会串行执行，不互相覆盖', async () => {
