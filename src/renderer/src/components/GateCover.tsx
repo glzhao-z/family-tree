@@ -88,18 +88,34 @@ export function GateCover({
           <span className="seal-mark seal-mark--tiny">谱</span>
           <span className="gate-chrome__app">宗谱</span>
         </div>
-        <button
-          type="button"
-          className="gate-chrome__settings"
-          onClick={onOpenSettings}
-          disabled={opening}
-          title="添加或管理族系"
-          aria-label="族系设置"
-          data-testid="gate-settings-button"
-        >
-          <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
-          族系设置
-        </button>
+        <div className="gate-chrome__actions">
+          <p className="gate-chrome__hint">
+            轻推门环，或按 <kbd>Enter</kbd> 进入
+          </p>
+          <button
+            type="button"
+            className="gate-enter"
+            onClick={handleOpen}
+            disabled={opening}
+            autoFocus
+            data-testid="gate-enter-button"
+          >
+            <span>推门入谱</span>
+            <ArrowRight size={14} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="gate-chrome__settings"
+            onClick={onOpenSettings}
+            disabled={opening}
+            title="添加或管理族系"
+            aria-label="族系设置"
+            data-testid="gate-settings-button"
+          >
+            <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
+            族系设置
+          </button>
+        </div>
       </div>
 
       <div className="gate-cover__mist" aria-hidden="true" />
@@ -108,7 +124,12 @@ export function GateCover({
         <div className="gate-halo" aria-hidden="true" />
         <div className="gate-scene">
           <div className="gate-roof" aria-hidden="true">
-            <svg viewBox="0 0 760 150" role="presentation" focusable="false">
+            <svg
+              viewBox="0 0 760 150"
+              preserveAspectRatio="none"
+              role="presentation"
+              focusable="false"
+            >
               <defs>
                 <linearGradient id="gate-roof-fill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0" stopColor="#334f42" />
@@ -304,23 +325,6 @@ export function GateCover({
             )}
           </div>
         </div>
-      </div>
-
-      <div className="gate-actions">
-        <button
-          type="button"
-          className="gate-enter"
-          onClick={handleOpen}
-          disabled={opening}
-          autoFocus
-          data-testid="gate-enter-button"
-        >
-          <span>推门入谱</span>
-          <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />
-        </button>
-        <p className="gate-hint">
-          轻推门环，或按 <kbd>Enter</kbd> 进入
-        </p>
       </div>
     </section>
   )

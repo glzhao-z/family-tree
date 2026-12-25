@@ -56,16 +56,30 @@ try {
   assert.equal(await window.locator('.topbar').count(), 0)
   assert.equal(await window.getByTestId('gate-settings-button').count(), 1)
   assert.equal(await window.getByTestId('add-member-button').count(), 0)
+  await window.waitForTimeout(900)
   const gateFillsWindow = await window.evaluate(() => {
     const cover = document.querySelector('.gate-cover')?.getBoundingClientRect()
+    const scene = document.querySelector('.gate-scene')?.getBoundingClientRect()
+    const roof = document.querySelector('.gate-roof')?.getBoundingClientRect()
+    const leftPillar = document.querySelector('.gate-pillar--left')?.getBoundingClientRect()
+    const rightPillar = document.querySelector('.gate-pillar--right')?.getBoundingClientRect()
     return Boolean(
       cover &&
+      scene &&
+      roof &&
+      leftPillar &&
+      rightPillar &&
       Math.abs(cover.width - window.innerWidth) <= 2 &&
-      Math.abs(cover.height - window.innerHeight) <= 2,
+      Math.abs(cover.height - window.innerHeight) <= 2 &&
+      Math.abs(scene.width - window.innerWidth) <= 2 &&
+      Math.abs(scene.height - window.innerHeight) <= 2 &&
+      Math.abs(roof.width - window.innerWidth) <= 2 &&
+      Math.abs(roof.top) <= 2 &&
+      leftPillar.left <= 1 &&
+      rightPillar.right >= window.innerWidth - 1,
     )
   })
   assert.equal(gateFillsWindow, true)
-  await window.waitForTimeout(900)
   await window.screenshot({ path: join(artifactsDir, 'smoke-home.png') })
   console.log(
     '[smoke] full-screen gate home loaded with the current family name and settings entry',
